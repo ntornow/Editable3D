@@ -368,6 +368,50 @@ function R.createPart(handle: Handle, options: PartOptions?): MeshPart
 	part.Parent = options.parent
 	return part
 end
+-- Where to put a part so a mesh draws where it was built. A MeshPart draws its mesh's vertices at their own
+-- coordinates in the part's frame (scaled by Size / MeshSize), with no re-centring, while its box (Size,
+-- selection, bounds) is centred on the part's position; a SpecialMesh FileMesh at Scale 1 does the same,
+-- offset by its Offset. lo, hi: the mesh's bounds in the coordinates it was built in; frame: where those
+-- coordinates are (default identity). options.centred: the stored vertices were moved to centre on their
+-- bounds (Roblox.toEditable and Roblox.publish do this, and so does Studio's texture generator when it
+-- re-UVs a part); otherwise they are the built coordinates (an EditableMesh filled at its own coordinates,
+-- or a mesh uploaded from one with CreateAssetAsync). options.scale (number or Vector3, default 1) scales
+-- the built coordinates about the frame's origin. Returns meshPart = {CFrame, Size} for a MeshPart showing
+-- the mesh, part = {CFrame, Size} for a Part whose box is the bounds with specialMesh = {Offset, Scale} for
+-- a SpecialMesh in it, the bounds centre (built coordinates), the scaled size, and boxOnBounds: whether the
+-- MeshPart's box is the bounds (a raw mesh's is only when its bounds are centred on its origin).
+export type PlacementOptions = { centred: boolean?, scale: (number | Vector3)? }
+export type Placement = {
+	centre: Vector3,
+	size: Vector3,
+	meshPart: { CFrame: CFrame, Size: Vector3 },
+	part: { CFrame: CFrame, Size: Vector3 },
+	specialMesh: { Offset: Vector3, Scale: Vector3 },
+	boxOnBounds: boolean,
+}
+function R.placement(lo: Vector3, hi: Vector3, frame: CFrame?, options: PlacementOptions?): Placement
+	local options: PlacementOptions = options or {}
+	assert(
+		U.vector(lo) and U.vector(hi) and hi.X >= lo.X and hi.Y >= lo.Y and hi.Z >= lo.Z,
+		"Finite bounds with lo <= hi required"
+	)
+	local frame: CFrame = frame or CFrame.identity
+	local value = options.scale or 1
+	local scale: Vector3 = if typeof(value) == "number" then Vector3.one * value else value
+	assert(U.vector(scale) and scale.X > 0 and scale.Y > 0 and scale.Z > 0, "Positive finite scale required")
+	local centre = (lo + hi) / 2
+	local offset, size = centre * scale, (hi - lo) * scale
+	local box = frame * CFrame.new(offset)
+	local centred = options.centred == true
+	return {
+		centre = centre,
+		size = size,
+		meshPart = { CFrame = if centred then box else frame, Size = size },
+		part = { CFrame = box, Size = size },
+		specialMesh = { Offset = if centred then Vector3.zero else -offset, Scale = scale },
+		boxOnBounds = centred or offset.Magnitude <= 1e-6 * math.max(size.Magnitude, 1),
+	}
+end
 function R.createBones(handle: Handle): { [any]: Bone }
 	local part = assert(handle.part, "Create a MeshPart first")
 	local boneInstances: { [any]: Bone } = handle.boneInstances or {}
@@ -402,6 +446,14 @@ function R.applyPose(handle: Handle, pose: { [any]: CFrame }): Handle
 end
 function R.update(handle: Handle, mesh: Mesh): Handle
 	assert(handle.signature == signature(mesh), "Topology changed; rebuild editable instead of updating")
+	-- A MeshPart draws an editable's vertices at their own coordinates, not re-centred, and centres its
+	-- box on its position (see Roblox.placement). Unrigged geometry is kept centred on its bounds, so the
+	-- part moves with the mesh and its box stays on it; a rigged handle keeps its origin, which its bones'
+	-- bind frames are relative to.
+	if #handle.boneOrder == 0 then
+		local lo, hi = mesh:bounds()
+		handle.origin = (lo + hi) / 2
+	end
 	for id, native in handle.vertexIds do
 		handle.editable:SetPosition(native, mesh.vertices[id] - handle.origin)
 	end

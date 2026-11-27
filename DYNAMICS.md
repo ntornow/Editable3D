@@ -2,7 +2,7 @@
 
 `Convex` and `Dynamics` provide a headless collision/physics kernel for reusable authoring workflows. They do not invoke Roblox physics, create instances, download code, or mutate scene objects. The older sphere-based `RigidBody` API remains unchanged.
 
-`Convex` implements incremental 3D hull construction and convex-polyhedron contact manifolds using face-normal and edge-cross separating axes. `Dynamics` implements angular sequential impulses, Coulomb friction, restitution, and a full inertia tensor for each body. These are original Luau implementations; they are not bindings to Blender/Bullet or a claim of full physics-engine parity.
+`Convex` implements 3D convex hull construction (Quickhull with exact orientation signs) and convex-polyhedron contact manifolds using face-normal and edge-cross separating axes. `Dynamics` implements angular sequential impulses, Coulomb friction, restitution, and a full inertia tensor for each body. These are original Luau implementations; they are not bindings to Blender/Bullet or a claim of full physics-engine parity.
 
 ## Geometry and coordinates
 
@@ -18,9 +18,9 @@ Use one consistent unit system. With geometry in meters, mass in kilograms, and 
 
 | API | Result |
 |---|---|
-| `Convex.fromMesh(mesh, options?)` | Validates closure, winding, planarity, and convexity; merges coplanar faces into convex planar polygons. Inward-wound meshes are oriented outward. Open, nonplanar, or concave inputs throw errors. |
+| `Convex.fromMesh(mesh, options?)` | Validates closure, winding, planarity, and convexity; merges coplanar faces into convex planar polygons. Inward-wound meshes are oriented outward. Open, nonplanar, or concave inputs throw errors. Planes are measured in double precision about the bounds centre, and a face joins a plane when all its corners lie on it within the tolerance, so oblique faces far from the origin merge. |
 | `Convex.box(size?)` | Centered box, default full size `(2,2,2)`. Size is not half-extents. |
-| `Convex.hull(points, options?)` | Incremental hull of finite `Vector3` points. Removes duplicates/interior points and merges coplanar facets. Rejects coincident, collinear, or coplanar inputs. |
+| `Convex.hull(points, options?)` | Convex hull (Quickhull) of finite `Vector3` points. Removes duplicates and interior points. Which faces each new point sees is decided by exact orientation signs, so every step keeps a closed convex manifold. Triangles whose corners lie within the tolerance of one plane merge into a convex polygon, and vertices between two collinear edges are dropped. Rejects coincident, collinear, or coplanar inputs. For building solids, see [GEOMETRY.md](GEOMETRY.md#hard-surface-solids-from-points-convex-hulls). |
 | `Convex.toMesh(shape)` | Produces an original Editable3D authoring mesh, with flat corner normals. |
 | `Convex.support(shape, direction, frame?)` | World support point and local vertex-array index in a nonzero direction. Frame defaults to identity. |
 | `Convex.bounds(shape, frame?)` | Exact transformed vertex AABB as `lower, upper`. |
@@ -51,7 +51,7 @@ Collision results:
 
 Tolerances and budgets:
 
-- Construction `tolerance` defaults to `max(boundsDiagonal,1) * 1e-6` in local units. Hull construction defaults to `maxPoints=512` and `maxFaces=4096`. Increasing those budgets raises computational cost.
+- Construction `tolerance` defaults to `max(boundsDiagonal,1) * 1e-6` in local units, or `2^-20` of the largest coordinate when that is larger: Vector3 coordinates are single precision, so far from the origin rounding exceeds the diagonal-relative bound. Hull construction defaults to `maxPoints=512` and `maxFaces=4096`. Increasing those budgets raises computational cost.
 - `contact` defaults to the larger shape tolerance, `parallelTolerance=1e-6`, `maxAxes=100000`, and `maxContacts=4`. `parallelTolerance` is the magnitude threshold for nearly parallel edge cross products, approximately an angular threshold in radians.
 - Touching/slightly separated shapes within tolerance are reported as contact with nonnegative penetration. This numerical convention must be considered when building exact intersection classifiers.
 - Budget exhaustion, invalid geometry, or failure to construct a manifold produces an explicit error. No “success” result is returned for an uncomputed contact. Very thin, nearly parallel, or large-coordinate geometry may require deliberate tolerance choices and rescaling. Roblox `Vector3`/`CFrame` precision limits apply.

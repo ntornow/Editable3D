@@ -1,5 +1,29 @@
 # Editable3D changes
 
+## 0.123.0
+
+- **`Convex.hull` builds closed hulls from authoring point sets (fix).** Which faces a new point sees is now decided by exact orientation signs (`Predicates.orient3D`), and distances are double precision about the bounds centre (Vector3 math is single precision). Before:
+  - the points of a tilted 24-sided prism failed with "Convex shape requires a closed consistently wound manifold";
+  - points far outside the knife edges of a flat first tetrahedron (a thin slab) were dropped;
+  - the triangles of oblique planes stayed separate polygons, so a rotated chamfered box had 30 to 39 faces instead of 26.
+
+  Triangles whose corners lie within the tolerance of one plane now merge into one polygon, and vertices between two collinear edges are dropped. A tilted 24-sided prism has 26 faces, a chamfered box 26 and a rotated lattice 6. Hard-surface parts (armour plates, wedges, mantlets) are built from their corner points with `Convex.toMesh(Convex.hull(points))` and chamfered with `Modifiers.bevel(mesh, width, {segments = 1})`. See the new section in [GEOMETRY.md](GEOMETRY.md#hard-surface-solids-from-points-convex-hulls), which also covers lathes turned onto any axis, lofts and box UVs.
+- **`Convex.fromMesh` merges oblique planes far from the origin (fix).** Planarity and convexity are measured in double precision about the bounds centre, and a face joins a plane when all its corners lie on it within the tolerance. A box rotated and moved a few thousand studs out was rejected as "Faces must be planar" or as concave; it now has 6 faces.
+- Convex tolerances default to the larger of `max(diagonal, 1) * 1e-6` and `2^-20` of the largest coordinate, which covers single-precision rounding far from the origin.
+- **`Roblox.placement(lo, hi, frame?, {centred?, scale?})`** says where to put a part so a mesh draws where it was built. It returns a MeshPart's `{CFrame, Size}`, or a Part's `{CFrame, Size}` with its SpecialMesh FileMesh's `{Offset, Scale}`, for raw and re-centred meshes. MeshParts draw a mesh's vertices at their own coordinates relative to the part, not re-centred, and centre their box on the part's position. Studio's AI texture tool re-centres each mesh on its bounds and moves the part by that centre. These facts were measured in Studio; see [PUBLISHED_PARTS.md](PUBLISHED_PARTS.md#where-a-part-draws-its-mesh).
+- **`Roblox.update` keeps an unrigged mesh centred on its bounds (fix).** It writes the vertices relative to the new bounds centre and moves the part there. Before, an update that moved the bounds kept the vertices relative to the old centre while the part moved by the shift, so, with MeshParts drawing vertices at their own coordinates, the drawn mesh was displaced by that shift. Rigged handles keep their origin, because their bones' bind frames are relative to it.
+- **`Texture.downsampleRGBA8(width, height, bytes, factor, srgb?, options?)`** box-filters RGBA8 pixels down by a whole factor. With `srgb`, colour is averaged in linear light. Studio's texture tool paints 4096 x 4096 atlases; a factor of 4 gives the 1024 maps the re-texturing passes bake at.
+- **`Pattern.flecks(p, {size, coverage, cluster, clusterCoverage, edge, seed})`** makes paint chips, mud spatter and specks from thresholded noise. It is calibrated against measured `math.noise` statistics, so `coverage` is the share of the surface covered and `size` the fleck width in studs, both to within a few percent. Flecks gather in patches by default, because flecks spread evenly read as a printed pattern.
+- `tools/studio_install.luau` replaces the previous install where it is, in ReplicatedStorage or ServerStorage, and refuses when both hold one.
+- Tests:
+  - hulls of tilted prisms and chamfered plates (face counts, analytic volumes) in 12 frames up to 40 studs out, and a chamfered plate 30,000 studs out;
+  - flat slabs, jittered cube faces and rotated lattices;
+  - `fromMesh` on boxes 3,000 studs out;
+  - placements checked against the engine's drawing rules (raw, centred and scaled);
+  - the hard-surface recipe (hull, chamfer, a lathe turned onto an axis, box UVs);
+  - flecks' coverage, width, clustering and seeds, and downsampling as stored and in linear light;
+  - the native update test now checks that every vertex draws where the moved mesh has it.
+
 ## 0.122.1
 
 - `Roblox.sweep` no longer destroys or counts again an editable that an earlier sweep destroyed and the swept value still references. The report's new `stale` field counts those; a destroyed EditableImage reads as 1x1 and raises nothing, so it could not be told apart before. `destroyed` now counts each object once across sweeps.

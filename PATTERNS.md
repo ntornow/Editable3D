@@ -9,6 +9,7 @@
 | `Pattern.fbm(p, {frequency, octaves, lacunarity, gain, seed})` | `[-1, 1]` | broad patches, mottling, grain |
 | `Pattern.panels(p, options)` | `{column, row, id, seam, u, v}` | sheet metal, cladding, tiles, planks |
 | `Pattern.streaks(p, normal, options)` | `[0, 1]` | rain runs, drip marks, water staining |
+| `Pattern.flecks(p, options)` | `[0, 1]` | paint chips, mud spatter, rust and dirt specks, in patches |
 
 ## Panels
 
@@ -34,6 +35,18 @@ Streaks are straight rain or drip runs. Each active source starts at a random he
 - **`"world"`** (default): a jittered grid `spacing` studs apart in the horizontal plane. Each run is a vertical curtain, so it is long on vertical walls and breaks into short dashes where a surface leans or folds away from it.
 - **`"cylindrical"`**: sources every `spacing` studs of arc around `frame`'s Y axis at reference `radius`. Depth is ignored, so runs follow a flaring or folded surface the way water runs down it. Use this for statues, columns and towers.
 - **`"planar"`**: sources every `spacing` studs along `frame`'s X axis, ignoring depth along Z. Use this for facades.
+
+## Flecks
+
+Flecks are thresholded noise. `coverage` is the share of the surface they cover overall (default 0.03), and `size` is their width in studs (default 0.1). Both are calibrated against measured `math.noise` statistics, to within a few percent. Flecks gather in patches about `cluster` studs across (default 2) that cover `clusterCoverage` of the surface (default 0.3). Inside a patch the flecks cover `coverage / clusterCoverage`. Flecks spread evenly read as a printed pattern rather than wear, so the default clusters them. `cluster = 0` spreads them evenly. `edge` (default 0.03, in noise units) softens the outline, and `seed` moves the pattern. Shapes are irregular, as chips and drops are. The noise lattice is turned off the world axes, so no grid shows along a part's faces.
+
+```lua
+-- chipped paint showing dark steel, in worn patches, on whatever a factor field covers
+E.Roblox.modulateColor(parts, function(position)
+	local chip = E.Pattern.flecks(position, { size = 0.08, coverage = 0.015, cluster = 2.5 })
+	return Color3.new(1 - 0.4 * chip, 1 - 0.5 * chip, 1 - 0.58 * chip)
+end)
+```
 
 ## Baking a part in world space
 

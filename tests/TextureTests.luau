@@ -341,5 +341,42 @@ return function(E)
 		end)
 		assert(not ok, "size mismatch accepted")
 	end)
+	test("downsampleRGBA8 box-filters whole blocks, in linear light for sRGB maps", function()
+		-- 5 x 3 pixels: two 2 x 2 blocks; the fifth column and the third row are left over
+		local bytes = buffer.create(5 * 3 * 4)
+		local function put(x, y, r, g, b, a)
+			local i = (y * 5 + x) * 4
+			buffer.writeu8(bytes, i, r)
+			buffer.writeu8(bytes, i + 1, g)
+			buffer.writeu8(bytes, i + 2, b)
+			buffer.writeu8(bytes, i + 3, a)
+		end
+		for y = 0, 2 do
+			for x = 0, 4 do
+				put(x, y, 7, 7, 7, 7)
+			end
+		end
+		put(0, 0, 0, 10, 255, 255)
+		put(1, 0, 255, 20, 255, 255)
+		put(0, 1, 0, 30, 0, 255)
+		put(1, 1, 255, 41, 0, 0)
+		local out, w, h = T.downsampleRGBA8(5, 3, bytes, 2)
+		assert(w == 2 and h == 1 and buffer.len(out) == 8, "leftover row and column dropped")
+		assert(buffer.readu8(out, 0) == 128 and buffer.readu8(out, 1) == 25, "means of the block, rounded")
+		assert(buffer.readu8(out, 2) == 128 and buffer.readu8(out, 3) == 191, "alpha averaged as stored")
+		assert(buffer.readu8(out, 4) == 7 and buffer.readu8(out, 7) == 7, "second block")
+		-- half black, half white: 128 averaged as stored, 188 averaged in linear light
+		local linear = T.downsampleRGBA8(5, 3, bytes, 2, true)
+		assert(buffer.readu8(linear, 0) == 188, "linear-light mean " .. buffer.readu8(linear, 0))
+		assert(buffer.readu8(linear, 3) == 191, "alpha is not gamma-decoded")
+		local copy, cw, ch = T.downsampleRGBA8(5, 3, bytes, 1)
+		assert(cw == 5 and ch == 3 and buffer.tostring(copy) == buffer.tostring(bytes), "factor 1 copies")
+		local ok = pcall(T.downsampleRGBA8, 5, 3, bytes, 4)
+		assert(not ok, "a factor larger than the image is rejected")
+		ok = pcall(T.downsampleRGBA8, 4, 3, bytes, 2)
+		assert(not ok, "a buffer of the wrong size is rejected")
+		local limited, err = pcall(T.downsampleRGBA8, 5, 3, bytes, 2, false, { maxWork = 4 })
+		assert(not limited and string.find(tostring(err), "work limit", 1, true), tostring(err))
+	end)
 	return report
 end

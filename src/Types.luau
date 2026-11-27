@@ -115,6 +115,7 @@ export type TextureLibrary = {
 	new: (number, number, Color?, number?, Limits?) -> Texture,
 	generate: (number, number, (Vector2Value, number, number) -> (Color, number?), Limits?) -> Texture,
 	fromRGBA8: (number, number, buffer, boolean?, Limits?) -> Texture,
+	downsampleRGBA8: (number, number, buffer, number, boolean?, Limits?) -> (buffer, number, number),
 	noise: (number, number, number?, number?, number?, Limits?) -> Texture,
 }
 export type BakeOptions = Limits & {

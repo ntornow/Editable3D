@@ -1,6 +1,6 @@
 # Editable3D API reference
 
-Public callable signatures for version 0.122.1. See [README.md](README.md) for coordinate, mutation, scope and algorithm contracts.
+Public callable signatures for version 0.123.0. See [README.md](README.md) for coordinate, mutation, scope and algorithm contracts.
 
 Typed boundary contracts and resource/publishing options: [PRODUCTION.md](PRODUCTION.md). Development and release workflow: [MAINTAINING.md](MAINTAINING.md).
 
@@ -549,6 +549,7 @@ Source: [src/Pattern.luau](src/Pattern.luau)
 - `Pattern.smoothstep(edge0: number, edge1: number, x: number): number`
 - `Pattern.fbm(p: Vector3, options: FbmOptions?): number`
 - `Pattern.panels(p: Vector3, options: PanelOptions): PanelSample`
+- `Pattern.flecks(p: Vector3, options: FleckOptions?): number`
 - `Pattern.streaks(p: Vector3, normal: Vector3, options: StreakOptions?): number`
 
 ## Planar
@@ -670,6 +671,7 @@ Source: [src/Roblox.luau](src/Roblox.luau)
 - `Roblox.partition(mesh: Mesh, triangleLimit: number?): { Chunk }`
 - `Roblox.toEditable(mesh: Mesh, options: EditableOptions?): Handle`
 - `Roblox.createPart(handle: Handle, options: PartOptions?): MeshPart`
+- `Roblox.placement(lo: Vector3, hi: Vector3, frame: CFrame?, options: PlacementOptions?): Placement`
 - `Roblox.createBones(handle: Handle): { [any]: Bone }`
 - `Roblox.applyPose(handle: Handle, pose: { [any]: CFrame }): Handle`
 - `Roblox.update(handle: Handle, mesh: Mesh): Handle`
@@ -900,6 +902,7 @@ Source: [src/Texture.luau](src/Texture.luau)
 - `Texture:paint(center: Vector2, radius: number, color: Color3, opacity: number?, options: Limits?): Texture`
 - `Texture:toRGBA8(srgb: boolean?, options: Limits?): buffer`
 - `Texture.fromRGBA8(width: number, height: number, bytes: buffer, srgb: boolean?, options: Limits?): Texture`
+- `Texture.downsampleRGBA8(width: number, height: number, bytes: buffer, factor: number, srgb: boolean?, options: Limits?): (buffer, number, number)`
 - `Texture.noise(width: number, height: number, frequency: number?, octaves: number?, seed: number?, options: Limits?): Texture`
 - `Texture:tiles(size: number, options: Limits?): { Types.Tile }`
 

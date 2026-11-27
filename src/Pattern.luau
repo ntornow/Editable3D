@@ -40,6 +40,14 @@ export type StreakOptions = {
 	coverage: number?,
 	seed: number?,
 }
+export type FleckOptions = {
+	size: number?,
+	coverage: number?,
+	cluster: number?,
+	clusterCoverage: number?,
+	edge: number?,
+	seed: number?,
+}
 local TWO_PI = 2 * math.pi
 local function mul32(a: number, b: number): number
 	local low, high = bit32.band(a, 0xFFFF), bit32.rshift(a, 16)
@@ -138,6 +146,84 @@ function P.panels(p: Vector3, options: PanelOptions): PanelSample
 		u = u,
 		v = v,
 	}
+end
+-- math.noise thresholds by the share of a surface above them, and the mean width of the regions above
+-- each threshold in noise cells (4/pi times the mean chord), measured over 400,000 samples and 600
+-- random lines; coverage, threshold, width. The noise is symmetric, so shares above one half mirror these.
+local FLECK_LEVELS = {
+	{ 0.001, 0.7256, 0.36 },
+	{ 0.002, 0.686, 0.37 },
+	{ 0.005, 0.6346, 0.39 },
+	{ 0.01, 0.5896, 0.402 },
+	{ 0.02, 0.5345, 0.456 },
+	{ 0.03, 0.499, 0.49 },
+	{ 0.05, 0.448, 0.56 },
+	{ 0.075, 0.3974, 0.628 },
+	{ 0.1, 0.3553, 0.675 },
+	{ 0.15, 0.292, 0.763 },
+	{ 0.2, 0.2404, 0.84 },
+	{ 0.3, 0.151, 1.027 },
+	{ 0.4, 0.0712, 1.229 },
+	{ 0.5, 0, 1.458 },
+}
+local function fleckLevel(share: number): (number, number)
+	local c = math.clamp(share, 0.001, 0.999)
+	local above = c > 0.5
+	if above then
+		c = 1 - c
+	end
+	local threshold, width = FLECK_LEVELS[1][2], FLECK_LEVELS[1][3]
+	for k = 2, #FLECK_LEVELS do
+		local a, b = FLECK_LEVELS[k - 1], FLECK_LEVELS[k]
+		if c <= b[1] then
+			local t = (c - a[1]) / (b[1] - a[1])
+			threshold, width = a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t
+			break
+		end
+	end
+	if above then
+		return -threshold, FLECK_LEVELS[#FLECK_LEVELS][3]
+	end
+	return threshold, width
+end
+-- the noise lattice turned off the world axes, so flecks show no grid along a part's faces
+local SKEW = CFrame.fromAxisAngle(Vector3.new(0.48, 0.6, 0.64).Unit, 0.83)
+-- Flecks in [0, 1]: paint chips, mud spatter, rust and dirt specks. Thresholded noise covers `coverage`
+-- of a surface (default 0.03) in flecks about `size` studs across (default 0.1), gathered in patches
+-- about `cluster` studs across (default 2) that cover `clusterCoverage` of it (default 0.3): flecks
+-- spread evenly read as a printed pattern, not as wear. coverage is the overall share (inside the
+-- patches it is coverage / clusterCoverage, at most 1); cluster = 0 spreads them evenly. edge softens
+-- the outline (in noise units; default 0.03). Shapes are irregular, as chips and drops are; the
+-- pattern is in world space, so it continues across parts. Multiply a colour toward the chip's
+-- (primer, bare steel, mud) by the value.
+function P.flecks(p: Vector3, options: FleckOptions?): number
+	local o: FleckOptions = options or {}
+	local size, coverage, cluster = o.size or 0.1, o.coverage or 0.03, o.cluster or 2
+	local share = if cluster > 0 then o.clusterCoverage or 0.3 else 1
+	local edge = o.edge or 0.03
+	assert(
+		size > 0
+			and coverage >= 0
+			and coverage <= 1
+			and cluster >= 0
+			and share > 0
+			and share <= 1
+			and edge >= 0,
+		"Invalid fleck options"
+	)
+	if coverage == 0 then
+		return 0
+	end
+	local seed = o.seed or 0
+	local threshold, width = fleckLevel(math.min(coverage / share, 1))
+	local q = SKEW:VectorToWorldSpace(p) * (width / size) + seedOffset(seed)
+	local value = P.smoothstep(threshold - edge, threshold + edge, math.noise(q.X, q.Y, q.Z))
+	if value > 0 and cluster > 0 then
+		local patch, patchWidth = fleckLevel(share)
+		local r = SKEW:VectorToObjectSpace(p) * (patchWidth / cluster) + seedOffset(seed + 7919)
+		value *= P.smoothstep(patch - 0.08, patch + 0.08, math.noise(r.X, r.Y, r.Z))
+	end
+	return value
 end
 -- Rain or drip streaks in [0, 1]. Each active source drops a run with a random top, a length
 -- around `length` and a random strength, fading toward its bottom; `coverage` is the fraction of

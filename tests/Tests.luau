@@ -535,8 +535,15 @@ return function(API, options)
 				near(p.Size.X, 2)
 				local moved = API.Deform.transform(m, CFrame.new(3, 0, 0))
 				API.Roblox.update(h, moved)
-				near(h.editable:GetPosition(h.vertexIds[1]).X, 2)
+				-- the vertices stay centred on their bounds and the part moves with them, so each vertex
+				-- draws where the moved mesh has it (a MeshPart draws vertices at their own coordinates)
+				near(h.editable:GetPosition(h.vertexIds[1]).X, -1)
+				near(h.origin.X, 3)
 				near(p.Position.X, 3)
+				for id, native in h.vertexIds do
+					local drawn = p.CFrame:PointToWorldSpace(h.editable:GetPosition(native))
+					near((drawn - moved.vertices[id]).Magnitude, 0)
+				end
 				local changed = API.Topology.triangulate(m)
 				assert(not pcall(function()
 					API.Roblox.update(h, changed)

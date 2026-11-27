@@ -2,6 +2,7 @@
 -- Original convex-polyhedron construction, SAT manifolds, and volume integrals.
 -- No service access or native physics dependency. See DYNAMICS.md for conventions.
 local Mesh = require(script.Parent.Mesh)
+local Predicates = require(script.Parent.Predicates)
 local Primitives = require(script.Parent.Primitives)
 local U = require(script.Parent.Util)
 local Types = require(script.Parent.Types)
@@ -70,22 +71,32 @@ type WorldShape = {
 }
 type Feature = { kind: string, owner: string?, directionA: Vector3?, directionB: Vector3? }
 local C = {}
-local function optionsFor(options: ShapeOptions?, scale: number?): number
+-- Vector3 coordinates are single precision, so the default tolerance also covers a few units in the
+-- last place of the largest coordinate (reach): 2^-20 of it.
+local function optionsFor(options: ShapeOptions?, scale: number?, reach: number?): number
 	local options: ShapeOptions = options or {}
-	local tolerance = options.tolerance or math.max(scale or 1, 1) * 1e-6
+	local tolerance = options.tolerance or math.max(math.max(scale or 1, 1) * 1e-6, (reach or 0) * 2 ^ -20)
 	assert(tolerance > 0 and U.finite(tolerance), "Positive finite tolerance required")
 	return tolerance
+end
+-- Double-precision dot product of a direction with p - origin.
+local function along(direction: Vector3, p: Vector3, origin: Vector3): number
+	return direction.X * (p.X - origin.X) + direction.Y * (p.Y - origin.Y) + direction.Z * (p.Z - origin.Z)
 end
 local function polygonHull(
 	ids: { number },
 	vertices: { Vector3 },
 	normal: Vector3,
-	epsilon: number
+	epsilon: number,
+	origin: Vector3
 ): { number }
 	local x, y = U.frame(normal)
 	local points: { HullPoint } = {}
 	for _, id in ids do
-		table.insert(points, { id = id, x = vertices[id]:Dot(x), y = vertices[id]:Dot(y) })
+		table.insert(
+			points,
+			{ id = id, x = along(x, vertices[id], origin), y = along(y, vertices[id], origin) }
+		)
 	end
 	table.sort(points, function(a, b)
 		return a.x == b.x and (a.y == b.y and a.id < b.id or a.y < b.y) or a.x < b.x
@@ -120,7 +131,15 @@ function C.fromMesh(mesh: Mesh, options: ShapeOptions?): Shape
 	local report = mesh:validate()
 	assert(report.closed, "Convex shape requires a closed consistently wound manifold")
 	local lo, hi = mesh:bounds()
-	local epsilon = optionsFor(options, (hi - lo).Magnitude)
+	local reach = math.max(
+		math.abs(lo.X),
+		math.abs(lo.Y),
+		math.abs(lo.Z),
+		math.abs(hi.X),
+		math.abs(hi.Y),
+		math.abs(hi.Z)
+	)
+	local epsilon = optionsFor(options, (hi - lo).Magnitude, reach)
 	local origin = (lo + hi) * 0.5
 	local signedVolume = 0
 	for _, triangle in mesh:triangles() do
@@ -136,22 +155,43 @@ function C.fromMesh(mesh: Mesh, options: ShapeOptions?): Shape
 		map[id] = #vertices + 1
 		table.insert(vertices, mesh.vertices[id])
 	end
+	-- Planes are measured in double precision about the bounds centre (Vector3 math is single
+	-- precision). A face joins a group whose plane all its corners lie on: comparing unit normals alone
+	-- split oblique planes, whose normals differ in the last bits.
 	local groups: { PlaneGroup } = {}
 	for _, fid in U.keys(mesh.faces) do
 		local f = mesh.faces[fid]
 		local normal = mesh:faceNormal(fid) * sign
-		local plane = normal:Dot(mesh.vertices[f.vertices[1]])
+		local plane = along(normal, mesh.vertices[f.vertices[1]], origin)
 		for _, p in vertices do
-			assert(normal:Dot(p) - plane <= epsilon, "Mesh is concave or contains an interior face")
+			assert(
+				along(normal, p, origin) - plane <= epsilon,
+				"Mesh is concave or contains an interior face"
+			)
 		end
 		for _, id in f.vertices do
-			assert(math.abs(normal:Dot(mesh.vertices[id]) - plane) <= epsilon, "Faces must be planar")
+			assert(
+				math.abs(along(normal, mesh.vertices[id], origin) - plane) <= epsilon,
+				"Faces must be planar"
+			)
 		end
 		local group: PlaneGroup?
 		for _, candidate in groups do
-			if normal:Dot(candidate.normal) > 1 - 1e-8 and math.abs(plane - candidate.plane) <= epsilon then
-				group = candidate
-				break
+			if normal:Dot(candidate.normal) > 1 - 1e-6 then
+				local coplanar = true
+				for _, id in f.vertices do
+					if
+						math.abs(along(candidate.normal, mesh.vertices[id], origin) - candidate.plane)
+						> epsilon
+					then
+						coplanar = false
+						break
+					end
+				end
+				if coplanar then
+					group = candidate
+					break
+				end
 			end
 		end
 		if not group then
@@ -164,8 +204,9 @@ function C.fromMesh(mesh: Mesh, options: ShapeOptions?): Shape
 	end
 	local faces: { ConvexFace }, edgeMap: { [string]: boolean }, edges: { ConvexEdge } = {}, {}, {}
 	for _, g in groups do
-		local ids = polygonHull(U.keys(g.ids), vertices, g.normal, epsilon)
-		table.insert(faces, { vertices = ids, normal = g.normal, plane = g.plane })
+		local ids = polygonHull(U.keys(g.ids), vertices, g.normal, epsilon, origin)
+		local plane = g.plane + g.normal.X * origin.X + g.normal.Y * origin.Y + g.normal.Z * origin.Z
+		table.insert(faces, { vertices = ids, normal = g.normal, plane = plane })
 		for i, a in ids do
 			local b = ids[i % #ids + 1]
 			local key = U.edge(a, b)
@@ -195,7 +236,26 @@ function C.toMesh(shape: Shape): Mesh
 	mesh:removeUnused()
 	return mesh:recalculateNormals(0)
 end
--- Incremental 3D hull; interior and coplanar input points are discarded.
+-- Hull of a point set (Quickhull). Interior points are discarded and points closer than `tolerance`
+-- to an earlier one merge. Which faces a new point sees is decided by exact orientation signs
+-- (Predicates.orient3D), so each step replaces a connected disk of faces by a cone and the triangles
+-- stay a closed convex manifold. Then triangles whose corners lie within `tolerance` of one plane
+-- merge into a convex polygon (so points that close to a face are not corners), and vertices left
+-- between two collinear edges are dropped. Distances are double precision about the bounds centre:
+-- Vector3 math is single precision, and its rounding put the nearly coplanar points of a tilted ring
+-- on both sides of a face, which folded the surface.
+type HullTriangle = {
+	a: number,
+	b: number,
+	c: number,
+	nx: number,
+	ny: number,
+	nz: number,
+	d: number,
+	area: number,
+	alive: boolean,
+	conflicts: { number },
+}
 function C.hull(points: { Vector3 }, options: HullOptions?): Shape
 	local options: HullOptions = options or {}
 	assert(
@@ -204,12 +264,14 @@ function C.hull(points: { Vector3 }, options: HullOptions?): Shape
 	)
 	local lo, hi =
 		Vector3.new(math.huge, math.huge, math.huge), Vector3.new(-math.huge, -math.huge, -math.huge)
+	local reach = 0
 	for _, p in points do
 		assert(U.vector(p), "Hull points must be finite")
 		lo = lo:Min(p)
 		hi = hi:Max(p)
+		reach = math.max(reach, math.abs(p.X), math.abs(p.Y), math.abs(p.Z))
 	end
-	local epsilon = optionsFor(options, (hi - lo).Magnitude)
+	local epsilon = optionsFor(options, (hi - lo).Magnitude, reach)
 	local vertices: { Vector3 } = {}
 	for _, p in points do
 		local duplicate = false
@@ -224,83 +286,478 @@ function C.hull(points: { Vector3 }, options: HullOptions?): Shape
 		end
 	end
 	assert(#vertices >= 4, "Hull points are degenerate")
-	local a: number, b: number?, c: number?, d: number?, best: number = 1, nil, nil, nil, 0
-	for i = 2, #vertices do
-		local dist = (vertices[i] - vertices[a]).Magnitude
-		if dist > best then
-			b, best = i, dist
+	local n = #vertices
+	local cx, cy, cz = (lo.X + hi.X) * 0.5, (lo.Y + hi.Y) * 0.5, (lo.Z + hi.Z) * 0.5
+	local X: { number }, Y: { number }, Z: { number } = {}, {}, {}
+	for i, p in vertices do
+		X[i], Y[i], Z[i] = p.X - cx, p.Y - cy, p.Z - cz
+	end
+	-- The simplex: the farthest pair of axis-extreme points, the point farthest from their line, then
+	-- the point farthest from that plane.
+	local extremes: { number } = {}
+	for _, coordinate in { X, Y, Z } do
+		local low, high = 1, 1
+		for i = 2, n do
+			if coordinate[i] < coordinate[low] then
+				low = i
+			end
+			if coordinate[i] > coordinate[high] then
+				high = i
+			end
+		end
+		table.insert(extremes, low)
+		table.insert(extremes, high)
+	end
+	local a, b, best = 1, 1, -1
+	for _, i in extremes do
+		for _, j in extremes do
+			local d2 = (X[i] - X[j]) ^ 2 + (Y[i] - Y[j]) ^ 2 + (Z[i] - Z[j]) ^ 2
+			if d2 > best then
+				a, b, best = i, j, d2
+			end
 		end
 	end
-	assert(b and best > epsilon, "Hull points coincide")
-	local ab = (vertices[b] - vertices[a]).Unit
+	assert(math.sqrt(best) > epsilon, "Hull points coincide")
+	local length = math.sqrt(best)
+	local ux, uy, uz = (X[b] - X[a]) / length, (Y[b] - Y[a]) / length, (Z[b] - Z[a]) / length
+	local c: number?, d: number? = nil, nil
 	best = 0
-	for i, p in vertices do
-		local dist = (p - vertices[a]):Cross(ab).Magnitude
-		if dist > best then
-			c, best = i, dist
+	for i = 1, n do
+		local wx, wy, wz = X[i] - X[a], Y[i] - Y[a], Z[i] - Z[a]
+		local qx, qy, qz = wy * uz - wz * uy, wz * ux - wx * uz, wx * uy - wy * ux
+		local distance = math.sqrt(qx * qx + qy * qy + qz * qz)
+		if distance > best then
+			c, best = i, distance
 		end
 	end
 	assert(c and best > epsilon, "Hull points are collinear")
-	local normal = (vertices[b] - vertices[a]):Cross(vertices[c] - vertices[a]).Unit
+	local c = c :: number
+	local vx, vy, vz = X[c] - X[a], Y[c] - Y[a], Z[c] - Z[a]
+	local px, py, pz = uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx
+	local pl = math.sqrt(px * px + py * py + pz * pz)
+	px, py, pz = px / pl, py / pl, pz / pl
 	best = 0
-	for i, p in vertices do
-		local dist = math.abs((p - vertices[a]):Dot(normal))
-		if dist > best then
-			d, best = i, dist
+	for i = 1, n do
+		local distance = math.abs(px * (X[i] - X[a]) + py * (Y[i] - Y[a]) + pz * (Z[i] - Z[a]))
+		if distance > best then
+			d, best = i, distance
 		end
 	end
 	assert(d and best > epsilon, "Hull points are coplanar")
-	local inside = (vertices[a] + vertices[b] + vertices[c] + vertices[d]) / 4
-	local function face(i: number, j: number, k: number): HullFace
-		local n = (vertices[j] - vertices[i]):Cross(vertices[k] - vertices[i])
-		assert(n.Magnitude > epsilon * epsilon, "Degenerate hull horizon")
-		if n:Dot(inside - vertices[i]) > 0 then
-			j, k = k, j
-			n = -n
+	local d = d :: number
+	local faces: { HullTriangle } = {}
+	-- directed half-edge u -> v to the face that owns it
+	local owner: { [number]: number } = {}
+	local stride = n + 1
+	local live, maxFaces = 0, options.maxFaces or 4096
+	local function plane(i: number, j: number, k: number): (number, number, number, number, number)
+		local ax, ay, az = X[j] - X[i], Y[j] - Y[i], Z[j] - Z[i]
+		local bx, by, bz = X[k] - X[i], Y[k] - Y[i], Z[k] - Z[i]
+		local fx, fy, fz = ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx
+		local area = math.sqrt(fx * fx + fy * fy + fz * fz)
+		if area <= 0 then
+			return 0, 0, 0, 0, 0
 		end
-		return { i, j, k, normal = n.Unit, plane = n.Unit:Dot(vertices[i]) }
+		fx, fy, fz = fx / area, fy / area, fz / area
+		return fx,
+			fy,
+			fz,
+			(fx * (X[i] + X[j] + X[k]) + fy * (Y[i] + Y[j] + Y[k]) + fz * (Z[i] + Z[j] + Z[k])) / 3,
+			area
 	end
-	local faces = { face(a, b, c), face(a, d, b), face(a, c, d), face(b, d, c) }
-	local initial = { [a] = true, [b] = true, [c] = true, [d] = true }
-	for id, p in vertices do
-		if initial[id] then
-			continue
+	local function addFace(i: number, j: number, k: number): number
+		local nx, ny, nz, offset, area = plane(i, j, k)
+		table.insert(faces, {
+			a = i,
+			b = j,
+			c = k,
+			nx = nx,
+			ny = ny,
+			nz = nz,
+			d = offset,
+			area = area,
+			alive = true,
+			conflicts = {},
+		})
+		local id = #faces
+		owner[i * stride + j], owner[j * stride + k], owner[k * stride + i] = id, id, id
+		live += 1
+		assert(live <= maxFaces, "Hull face budget exceeded")
+		return id
+	end
+	local function above(f: HullTriangle, i: number): number
+		return f.nx * X[i] + f.ny * Y[i] + f.nz * Z[i] - f.d
+	end
+	-- Whether point i is strictly above face f: the rounded distance decides when it is clearly more
+	-- than epsilon either way, the exact sign otherwise.
+	local function sees(f: HullTriangle, i: number): boolean
+		local h = above(f, i)
+		if h > epsilon then
+			return true
+		elseif h < -epsilon then
+			return false
 		end
-		local horizon: { [string]: { number } }, remaining: { HullFace }, visible = {}, {}, false
-		for _, f in faces do
-			if f.normal:Dot(p) - f.plane > epsilon then
-				visible = true
-				for i = 1, 3 do
-					local u, v = f[i], f[i % 3 + 1]
-					local key = U.edge(u, v)
-					if horizon[key] then
-						horizon[key] = nil
-					else
-						horizon[key] = { u, v }
+		return (Predicates.orient3D(vertices[f.a], vertices[f.b], vertices[f.c], vertices[i])) > 0
+	end
+	-- the simplex's faces, each turned away from the fourth point
+	for _, t in { { a, b, c, d }, { a, b, d, c }, { a, c, d, b }, { b, c, d, a } } do
+		if Predicates.orient3D(vertices[t[1]], vertices[t[2]], vertices[t[3]], vertices[t[4]]) > 0 then
+			addFace(t[1], t[3], t[2])
+		else
+			addFace(t[1], t[2], t[3])
+		end
+	end
+	-- A point joins the conflict list of the face it is farthest above, among the faces it sees;
+	-- seeing none, it is inside and dropped. (Dropping points within epsilon of every face plane lost
+	-- points far outside a flat tetrahedron's knife edges.) With `everywhere`, a point no candidate
+	-- takes is tried on every face: a face the last step kept can be the one it is above.
+	local function assign(i: number, candidates: { number }, everywhere: boolean?)
+		local chosen: number?, distance = nil, -math.huge
+		for _, id in candidates do
+			local f = faces[id]
+			if f.alive and sees(f, i) and above(f, i) > distance then
+				chosen, distance = id, above(f, i)
+			end
+		end
+		if not chosen and everywhere then
+			for id, f in faces do
+				if f.alive and sees(f, i) and above(f, i) > distance then
+					chosen, distance = id, above(f, i)
+				end
+			end
+		end
+		if chosen then
+			table.insert(faces[chosen].conflicts, i)
+		end
+	end
+	local simplex = { [a] = true, [b] = true, [c] = true, [d] = true }
+	for i = 1, n do
+		if not simplex[i] then
+			assign(i, { 1, 2, 3, 4 })
+		end
+	end
+	local deferred: { number } = {}
+	local function edgesOf(f: HullTriangle): { { number } }
+		return { { f.a, f.b }, { f.b, f.c }, { f.c, f.a } }
+	end
+	-- The faces the eye point sees, grown from its own face; then any face they enclose (exact signs
+	-- make none: the fill is a safeguard). Returns the horizon as one loop of vertices, or nil when it
+	-- is not a single loop.
+	local function horizon(start: number, eye: number): ({ number }?, { number })
+		local visible, order = { [start] = true }, { start }
+		local cursor = 1
+		while cursor <= #order do
+			for _, e in edgesOf(faces[order[cursor]]) do
+				local g = owner[e[2] * stride + e[1]]
+				if not visible[g] and sees(faces[g], eye) then
+					visible[g] = true
+					table.insert(order, g)
+				end
+			end
+			cursor += 1
+		end
+		-- a face surrounded by visible ones (only near-coplanar rounding makes one) is removed with them
+		local far, lowest = nil :: number?, math.huge
+		for id, f in faces do
+			if f.alive and not visible[id] then
+				local h = above(f, eye)
+				if h < lowest then
+					far, lowest = id, h
+				end
+			end
+		end
+		if not far then
+			return nil, order
+		end
+		local outside = { [far] = true }
+		local queue = { far }
+		cursor = 1
+		while cursor <= #queue do
+			for _, e in edgesOf(faces[queue[cursor]]) do
+				local g = owner[e[2] * stride + e[1]]
+				if not visible[g] and not outside[g] then
+					outside[g] = true
+					table.insert(queue, g)
+				end
+			end
+			cursor += 1
+		end
+		for id, f in faces do
+			if f.alive and not visible[id] and not outside[id] then
+				visible[id] = true
+				table.insert(order, id)
+			end
+		end
+		local nextOf: { [number]: number }, count, first = {}, 0, math.huge
+		for _, id in order do
+			for _, e in edgesOf(faces[id]) do
+				if not visible[owner[e[2] * stride + e[1]]] then
+					if nextOf[e[1]] then
+						return nil, order
+					end
+					nextOf[e[1]] = e[2]
+					count += 1
+					first = math.min(first, e[1])
+				end
+			end
+		end
+		local loop, u = {}, first
+		repeat
+			table.insert(loop, u)
+			u = nextOf[u]
+		until u == nil or u == first or #loop > count
+		if u ~= first or #loop ~= count then
+			return nil, order
+		end
+		return loop, order
+	end
+	local function grow()
+		while true do
+			local eyeFace: number?, eye: number?, farthest = nil, nil, -math.huge
+			for id, f in faces do
+				if f.alive then
+					for _, i in f.conflicts do
+						local h = above(f, i)
+						if h > farthest then
+							eyeFace, eye, farthest = id, i, h
+						end
 					end
 				end
-			else
-				table.insert(remaining, f)
+			end
+			if not eyeFace or not eye then
+				return
+			end
+			local loop, order = horizon(eyeFace, eye)
+			local valid = loop ~= nil
+			if loop then
+				for k, u in loop do
+					local _, _, _, _, area = plane(u, loop[k % #loop + 1], eye)
+					valid = valid and area > 0
+				end
+			end
+			if not valid or not loop then
+				local list = faces[eyeFace].conflicts
+				table.remove(list, table.find(list, eye) :: number)
+				table.insert(deferred, eye)
+				continue
+			end
+			local orphans: { number } = {}
+			for _, id in order do
+				local f = faces[id]
+				f.alive = false
+				live -= 1
+				for _, e in edgesOf(f) do
+					if owner[e[1] * stride + e[2]] == id then
+						owner[e[1] * stride + e[2]] = nil
+					end
+				end
+				for _, i in f.conflicts do
+					if i ~= eye then
+						table.insert(orphans, i)
+					end
+				end
+				f.conflicts = {}
+			end
+			local created: { number } = {}
+			for k, u in loop do
+				table.insert(created, addFace(u, loop[k % #loop + 1], eye))
+			end
+			for _, i in orphans do
+				assign(i, created, true)
 			end
 		end
-		if visible then
-			for _, key in U.keys(horizon) do
-				local edge = horizon[key]
-				table.insert(remaining, face(edge[1], edge[2], id))
+	end
+	grow()
+	if #deferred > 0 then
+		-- points set aside when their horizon was not a single loop: retry once against the final surface
+		local retry = deferred
+		deferred = {}
+		local alive: { number } = {}
+		for id, f in faces do
+			if f.alive then
+				table.insert(alive, id)
 			end
-			faces = remaining
-			assert(#faces <= (options.maxFaces or 4096), "Hull face budget exceeded")
+		end
+		for _, i in retry do
+			assign(i, alive)
+		end
+		grow()
+		for _, i in deferred do
+			for _, f in faces do
+				assert(
+					not f.alive or above(f, i) <= epsilon,
+					"Hull construction is numerically degenerate; pass a larger tolerance"
+				)
+			end
 		end
 	end
-	local mesh = Mesh.new()
-	for _, p in vertices do
-		mesh:addVertex(p)
+	-- Merge coplanar triangles: grow each group from the largest unassigned triangle over neighbours
+	-- whose corners all lie within epsilon of the seed's plane.
+	local alive: { number } = {}
+	for id, f in faces do
+		if f.alive then
+			table.insert(alive, id)
+		end
 	end
-	for _, f in faces do
-		mesh:addFace({ f[1], f[2], f[3] })
+	table.sort(alive, function(i, j)
+		return faces[i].area > faces[j].area or faces[i].area == faces[j].area and i < j
+	end)
+	local groupOf: { [number]: number }, groups: { { number } } = {}, {}
+	for _, s in alive do
+		if groupOf[s] then
+			continue
+		end
+		local seed = faces[s]
+		local function onSeed(i: number): boolean
+			return math.abs(above(seed, i)) <= epsilon
+		end
+		local members = { s }
+		table.insert(groups, members)
+		groupOf[s] = #groups
+		local cursor = 1
+		while cursor <= #members do
+			for _, e in edgesOf(faces[members[cursor]]) do
+				local g = owner[e[2] * stride + e[1]]
+				local f = faces[g]
+				if
+					not groupOf[g]
+					and f.nx * seed.nx + f.ny * seed.ny + f.nz * seed.nz > 0
+					and onSeed(f.a)
+					and onSeed(f.b)
+					and onSeed(f.c)
+				then
+					groupOf[g] = #groups
+					table.insert(members, g)
+				end
+			end
+			cursor += 1
+		end
 	end
-	mesh:removeUnused()
-	return C.fromMesh(mesh, { tolerance = epsilon })
+	-- Each group's boundary, walked from its lowest vertex; a group whose boundary is not one simple
+	-- loop falls back to its triangles.
+	local polygons: { { number } } = {}
+	for gid, members in groups do
+		local nextOf: { [number]: number }, count, first, simple = {}, 0, math.huge, true
+		for _, id in members do
+			for _, e in edgesOf(faces[id]) do
+				if groupOf[owner[e[2] * stride + e[1]]] ~= gid then
+					simple = simple and nextOf[e[1]] == nil
+					nextOf[e[1]] = e[2]
+					count += 1
+					first = math.min(first, e[1])
+				end
+			end
+		end
+		local loop: { number } = {}
+		if simple then
+			local u = first
+			repeat
+				table.insert(loop, u)
+				u = nextOf[u]
+			until u == nil or u == first or #loop > count
+			simple = u == first and #loop == count
+		end
+		if simple then
+			table.insert(polygons, loop)
+		else
+			for _, id in members do
+				local f = faces[id]
+				table.insert(polygons, { f.a, f.b, f.c })
+			end
+		end
+	end
+	-- A vertex on exactly two polygons sits between two collinear edges of both: drop it.
+	local incidence: { [number]: number } = {}
+	for _, loop in polygons do
+		for _, v in loop do
+			incidence[v] = (incidence[v] or 0) + 1
+		end
+	end
+	for v = 1, n do
+		if incidence[v] == 2 then
+			local holders = {}
+			for _, loop in polygons do
+				if table.find(loop, v) then
+					table.insert(holders, loop)
+				end
+			end
+			if #holders[1] > 3 and #holders[2] > 3 then
+				for _, loop in holders do
+					table.remove(loop, table.find(loop, v) :: number)
+				end
+			end
+		end
+	end
+	local index: { [number]: number }, shapeVertices: { Vector3 } = {}, {}
+	local used: { [number]: boolean } = {}
+	for _, loop in polygons do
+		for _, v in loop do
+			used[v] = true
+		end
+	end
+	for i = 1, n do
+		if used[i] then
+			table.insert(shapeVertices, vertices[i])
+			index[i] = #shapeVertices
+		end
+	end
+	local shapeFaces: { ConvexFace }, edges: { ConvexEdge }, directed: { [string]: number } = {}, {}, {}
+	for _, loop in polygons do
+		-- Newell's normal; the plane passes through the polygon's highest corner
+		local nx, ny, nz = 0, 0, 0
+		for k, i in loop do
+			local j = loop[k % #loop + 1]
+			nx += (Y[i] - Y[j]) * (Z[i] + Z[j])
+			ny += (Z[i] - Z[j]) * (X[i] + X[j])
+			nz += (X[i] - X[j]) * (Y[i] + Y[j])
+		end
+		local scale = math.sqrt(nx * nx + ny * ny + nz * nz)
+		assert(scale > 0, "Hull construction produced a degenerate face")
+		nx, ny, nz = nx / scale, ny / scale, nz / scale
+		local offset, ids = -math.huge, {}
+		for _, i in loop do
+			offset = math.max(offset, nx * X[i] + ny * Y[i] + nz * Z[i])
+			table.insert(ids, index[i])
+		end
+		table.insert(shapeFaces, {
+			vertices = ids,
+			normal = Vector3.new(nx, ny, nz),
+			plane = offset + nx * cx + ny * cy + nz * cz,
+		})
+		for k, i in ids do
+			local j = ids[k % #ids + 1]
+			local key = i .. ">" .. j
+			assert(not directed[key], "Hull construction produced inconsistent faces")
+			directed[key] = 1
+			if i < j then
+				table.insert(edges, {
+					a = i,
+					b = j,
+					direction = (shapeVertices[j] - shapeVertices[i]).Unit,
+				})
+			end
+		end
+	end
+	for key in directed do
+		local i, j = string.match(key, "^(%d+)>(%d+)$")
+		assert(directed[(j :: string) .. ">" .. (i :: string)], "Hull construction produced an open surface")
+	end
+	local lower, upper =
+		Vector3.new(math.huge, math.huge, math.huge), Vector3.new(-math.huge, -math.huge, -math.huge)
+	for _, p in shapeVertices do
+		lower = lower:Min(p)
+		upper = upper:Max(p)
+	end
+	local shape: Shape = {
+		vertices = shapeVertices,
+		faces = shapeFaces,
+		edges = edges,
+		tolerance = epsilon,
+		lower = lower,
+		upper = upper,
+	}
+	assert(C.massProperties(shape, 1).volume > epsilon ^ 3, "Shape must enclose positive volume")
+	return shape
 end
 function C.support(shape: Shape, direction: Vector3, frame: CFrame?): (Vector3, number)
 	assert(U.vector(direction) and direction.Magnitude > 0)

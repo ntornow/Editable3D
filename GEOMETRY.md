@@ -23,6 +23,32 @@ The implementation centers coordinates during clipping, splits spanning polygons
 
 The default tolerance is `max(combinedBoundsDiagonal * 1e-6, 1e-6)` in authoring units. `weldEpsilon` defaults to four times that plane tolerance to reconcile independently calculated intersections; it can be set explicitly but must be at least `epsilon`. Features approaching the weld tolerance can merge. Coordinates and interpolation use Roblox float32 vectors; this is **not an exact-predicate CAD kernel**. Work/depth/polygon limits throw rather than returning partial success. `cancelled()` is checked during clipping; `yieldEvery=true` yields at periodic work checkpoints. BSPs can be expensive on dense meshes; prefer a limited local cutter or lower-resolution authoring surface. Reports include `method`, `operation`, `complete`, `maps`, `inputMaps`, `epsilon`, `weldEpsilon`, `work`, `insertedEdgeVertices`, `validation` and `empty`. BOOLEANS.md distinguishes topology completion from optional geometric auditing for BSP.
 
+## Hard-surface solids from points (convex hulls)
+
+Armour plates, wedges, mantlets, hatches and brackets are quickest to build from their corner points: list the corners and take their convex hull.
+
+```lua
+local glacis = math.tan(math.rad(60)) -- run per rise of a sloped plate
+local corners = {}
+for _, x in { -3, 3 } do
+    for _, y in { 3.2, 6.3 } do
+        for _, t in { 0, 0.35 } do -- the plate's thickness
+            table.insert(corners, Vector3.new(x, y, -12.45 + (y - 3.2) * glacis + t * 2))
+        end
+    end
+end
+local plate = E.Convex.toMesh(E.Convex.hull(corners))           -- closed, outward, flat-shaded
+plate = E.Modifiers.bevel(plate, 0.05, { segments = 1 })         -- chamfer every edge (segments > 1 rounds)
+```
+
+- **`Convex.hull(points, {tolerance})`** returns the hull as convex planar polygons. Interior points are dropped, and points closer than the tolerance to an earlier one merge. Which faces each new point sees is decided by exact orientation signs, so tilted rings, chamfered boxes, lattices and flat slabs give closed, outward hulls. Triangles whose corners lie within the tolerance of one plane merge into one polygon: a 24-sided prism has 26 faces at any angle, and a chamfered box has 26 (6 faces, 12 strips, 8 corner triangles). The default tolerance is `max(diagonal, 1) * 1e-6` or `2^-20` of the largest coordinate, whichever is larger, because Vector3 coordinates are single precision. Coplanar, collinear and coincident point sets are rejected. Budgets: `maxPoints = 512`, `maxFaces = 4096`. [DYNAMICS.md](DYNAMICS.md) has the shape format.
+- **`Convex.toMesh(shape)`** gives an authoring mesh with flat corner normals and no UVs.
+- **Chamfers.** `Modifiers.bevel(mesh, width, {segments = 1})` chamfers every edge of a hull (any convex plate, not only boxes). A chamfered box is `Modifiers.bevel(Primitives.box(size), width, {segments = 1})`. See [BEVELS.md](BEVELS.md).
+- **Mirrored halves.** List the points for x >= 0 and add each one's mirror `Vector3.new(-p.X, p.Y, p.Z)`. The hull of both halves is symmetric.
+- **Lathes on any axis** (barrels, cupolas, fuel drums, exhausts). Use `Curves.lathe(profile, segments)`, where each profile point is `Vector2.new(radius, distance along the axis)`. A point with radius 0 closes that end with a flat cap. Steps in the profile shade smooth until you call `:recalculateNormals(math.rad(40))`, which keeps edges sharper than 40 degrees hard. To point it along a direction, transform it by a frame whose Y axis is that direction: `Deform.transform(lathe, CFrame.fromMatrix(origin, right, direction), nil, {normals = "transform"})`, with `right` any unit vector perpendicular to `direction`.
+- **Lofts through rings** (cast turrets, hull tubs). `Curves.loft(rings, true, {outward = true, capFan = true, triangles = true})` caps both ends and orients the result outward whichever way the rings run. `Curves.ellipseStack` makes superellipse rings from front and side elevations.
+- **One mesh, one texture.** `Topology.join(pieces)` combines the pieces. `UV.box(mesh)` projects box UVs onto any face soup at a uniform texel density. Show the result with `Roblox.toModel`, or with `Roblox.toEditable` and `Roblox.createPart`. Before placing raw or re-centred uploads by hand, read [where a part draws its mesh](PUBLISHED_PARTS.md#where-a-part-draws-its-mesh).
+
 ## Local and isotropic remeshing
 
 ```lua

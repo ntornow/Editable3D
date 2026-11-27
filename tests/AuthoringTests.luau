@@ -1793,6 +1793,119 @@ return function(E)
 			end, "ellipseStack levels must ascend in y")
 		end
 	)
+	test("Roblox.placement draws raw and centred meshes where they were built", function()
+		-- built off its origin, as a mesh filled at its own coordinates is: bounds x 10..12
+		local lo, hi = Vector3.new(10, -1, 2), Vector3.new(12, 3, 4)
+		local frame = CFrame.new(5, 6, 7) * CFrame.Angles(0.3, -0.8, 0.2)
+		local corners = { lo, hi, Vector3.new(10, 3, 2), Vector3.new(12, -1, 4) }
+		-- The engine draws a MeshPart's stored vertex v at CFrame * (v * Size / MeshSize), with no
+		-- re-centring, and a SpecialMesh FileMesh's at its Part's CFrame * (Offset + v * Scale).
+		for _, scale in { 1, Vector3.new(1.1, 1.15, 1.9) } do
+			local s = if typeof(scale) == "number" then Vector3.one * scale else scale
+			for _, centred in { false, true } do
+				local p = E.Roblox.placement(lo, hi, frame, { centred = centred, scale = scale })
+				local shift = if centred then (lo + hi) / 2 else Vector3.zero -- stored = built - shift
+				for _, v in corners do
+					local stored, want = v - shift, frame * (v * s)
+					local drawn = p.meshPart.CFrame * (stored * p.meshPart.Size / (hi - lo))
+					near((drawn - want).Magnitude, 0, 1e-4)
+					drawn = p.part.CFrame * (p.specialMesh.Offset + stored * p.specialMesh.Scale)
+					near((drawn - want).Magnitude, 0, 1e-4)
+				end
+				-- the Part's box is the bounds; a raw MeshPart's box sits on the built origin instead
+				near((p.part.CFrame.Position - frame * ((lo + hi) / 2 * s)).Magnitude, 0, 1e-4)
+				near((p.part.Size - (hi - lo) * s).Magnitude, 0, 1e-6)
+				near((p.centre - Vector3.new(11, 1, 3)).Magnitude, 0)
+				assert(p.boxOnBounds == centred, "boxOnBounds")
+			end
+		end
+		-- the inverse, after Studio's texture generator re-centred a raw part: the built frame is
+		-- part.CFrame * CFrame.new(-centre)
+		local moved = E.Roblox.placement(lo, hi, frame, { centred = true }).meshPart.CFrame
+		near(((moved * CFrame.new(-(lo + hi) / 2)).Position - frame.Position).Magnitude, 0, 1e-4)
+		local centredRaw = E.Roblox.placement(Vector3.new(-1, -2, -3), Vector3.new(1, 2, 3))
+		assert(centredRaw.boxOnBounds and centredRaw.specialMesh.Offset.Magnitude == 0)
+		rejects(function()
+			E.Roblox.placement(hi, lo)
+		end, "lo <= hi")
+		rejects(function()
+			E.Roblox.placement(lo, hi, nil, { scale = 0 })
+		end, "Positive finite scale")
+	end)
+	test("hard-surface pieces: point hulls, chamfers, lathes on any axis, one box-mapped mesh", function()
+		-- a sloped armour plate from its corner points, chamfered on every edge
+		local glacis = math.tan(math.rad(60))
+		local points = {}
+		for _, x in { -3, 3 } do
+			for _, y in { 3.2, 6.3 } do
+				for _, t in { 0, 0.35 } do
+					table.insert(points, Vector3.new(x, y, -12.45 + (y - 3.2) * glacis + t * 2))
+				end
+			end
+		end
+		local hull = E.Convex.hull(points)
+		assert(#hull.faces == 6, "a plate has six faces")
+		local plate = E.Convex.toMesh(hull)
+		local chamfered = E.Modifiers.bevel(plate, 0.05, { segments = 1 })
+		assert(chamfered:validate().closed and count(chamfered.faces) == 26, "6 faces, 12 strips, 8 corners")
+		assert(chamfered:volume() < plate:volume() and chamfered:volume() > 0.98 * plate:volume())
+		-- a barrel: a lathe profile (radius, distance along the axis) with flat caps at both ends,
+		-- turned onto the axis it points along (a frame whose Y axis is that direction)
+		local profile = {
+			Vector2.new(0, 0),
+			Vector2.new(0.42, 0),
+			Vector2.new(0.42, 0.75),
+			Vector2.new(0.3, 0.78),
+			Vector2.new(0.27, 11.9),
+			Vector2.new(0.31, 11.95),
+			Vector2.new(0.31, 12.4),
+			Vector2.new(0, 12.4),
+		}
+		local barrel = E.Curves.lathe(profile, 16):recalculateNormals(math.rad(40))
+		local direction = Vector3.new(0, 0.1, -1).Unit
+		local right = direction:Cross(Vector3.yAxis).Unit
+		local aim = CFrame.fromMatrix(Vector3.new(0, 1.85, -5), right, direction)
+		barrel = E.Deform.transform(barrel, aim, nil, { normals = "transform" })
+		assert(barrel:validate().closed and barrel:volume() > 0, "closed and outward")
+		local muzzle = Vector3.new(0, 1.85, -5) + direction * 12.4
+		local farthest = 0
+		for _, v in barrel.vertices do
+			farthest = math.max(farthest, (v - Vector3.new(0, 1.85, -5)):Dot(direction))
+		end
+		near(farthest, 12.4, 1e-4)
+		-- the muzzle cap keeps a hard edge; the long side is smooth (each corner's normal is radial at
+		-- its own vertex, where a faceted one would be the face's)
+		local root = Vector3.new(0, 1.85, -5)
+		local hard, smooth, sides = 0, 0, 0
+		for _, f in barrel.faces do
+			local centre = Vector3.zero
+			for _, v in f.vertices do
+				centre += barrel.vertices[v] / #f.vertices
+			end
+			local middle = (centre - root):Dot(direction)
+			for i, c in f.corners do
+				local p = barrel.vertices[f.vertices[i]] - root
+				local along = p:Dot(direction)
+				if middle > 1 and middle < 11 then
+					sides += 1
+					smooth += c.normal:Dot((p - direction * along).Unit) > 0.999 and 1 or 0
+				elseif math.abs(along - 12.4) < 1e-3 and c.normal:Dot(direction) > 0.9999 then
+					hard += 1
+				end
+			end
+		end
+		assert(sides > 0 and smooth == sides, "round sides " .. smooth .. "/" .. sides)
+		assert(hard >= 16, "flat muzzle cap")
+		assert((muzzle - aim:PointToWorldSpace(Vector3.new(0, 12.4, 0))).Magnitude < 1e-4)
+		-- one mesh, box-projected UVs for the texture
+		local piece = E.Topology.join({ chamfered, barrel })
+		local mapped = E.UV.box(piece)
+		for _, f in mapped.faces do
+			for _, c in f.corners do
+				assert(c.uv and c.uv.X >= 0 and c.uv.X <= 1 and c.uv.Y >= 0 and c.uv.Y <= 1, "UV in [0, 1]")
+			end
+		end
+	end)
 	test("Roblox.studioLimits gives long-job limits and keeps overrides", function()
 		local l = E.Roblox.studioLimits({ maxSeconds = 60, padding = 4 })
 		assert(l.maxSeconds == 60 and l.padding == 4, "overrides kept")

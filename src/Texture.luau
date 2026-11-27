@@ -356,6 +356,71 @@ function Texture.fromRGBA8(
 		return Color3.new(r, g, b), buffer.readu8(bytes, i + 3) / 255
 	end, options)
 end
+-- Box-filters RGBA8 pixels (row-major, as EditableImage:ReadPixelsBuffer returns them) down by a whole factor:
+-- each output pixel is the mean of a factor x factor block, and rows or columns left over at the right and bottom
+-- are dropped. With srgb, colour is averaged in linear light (sRGB colour maps; roughness, metalness and normal
+-- maps are averaged as stored), so fine bright or dark detail keeps its brightness; alpha is averaged as stored.
+-- Returns the pixels and their width and height. Studio's texture generator paints 4096 x 4096 maps: a factor of
+-- 4 gives the 1024 x 1024 maps Editable3D bakes and previews at.
+function Texture.downsampleRGBA8(
+	width: number,
+	height: number,
+	bytes: buffer,
+	factor: number,
+	srgb: boolean?,
+	options: Limits?
+): (buffer, number, number)
+	U.integer(width, 1)
+	U.integer(height, 1)
+	U.integer(factor, 1)
+	assert(buffer.len(bytes) == width * height * 4, "downsampleRGBA8 needs width x height RGBA8 pixels")
+	local w, h = width // factor, height // factor
+	assert(w >= 1 and h >= 1, "downsampleRGBA8 factor exceeds the image")
+	local budget, owned = Budget.acquire(options, "Texture.downsampleRGBA8")
+	budget:image(w, h, 4)
+	local linear: { number }? = nil
+	if srgb then
+		local values = table.create(256)
+		for i = 0, 255 do
+			values[i + 1] = decode(i / 255)
+		end
+		linear = values
+	end
+	local out = buffer.create(w * h * 4)
+	local count = factor * factor
+	for y = 0, h - 1 do
+		for x = 0, w - 1 do
+			budget:step(count)
+			local r, g, b, a = 0, 0, 0, 0
+			for dy = 0, factor - 1 do
+				local row = ((y * factor + dy) * width + x * factor) * 4
+				for dx = 0, factor - 1 do
+					local i = row + dx * 4
+					if linear then
+						r += linear[buffer.readu8(bytes, i) + 1]
+						g += linear[buffer.readu8(bytes, i + 1) + 1]
+						b += linear[buffer.readu8(bytes, i + 2) + 1]
+					else
+						r += buffer.readu8(bytes, i)
+						g += buffer.readu8(bytes, i + 1)
+						b += buffer.readu8(bytes, i + 2)
+					end
+					a += buffer.readu8(bytes, i + 3)
+				end
+			end
+			r, g, b = r / count, g / count, b / count
+			if linear then
+				r, g, b = encode(r) * 255, encode(g) * 255, encode(b) * 255
+			end
+			local o = (y * w + x) * 4
+			buffer.writeu8(out, o, math.clamp(math.floor(r + 0.5), 0, 255))
+			buffer.writeu8(out, o + 1, math.clamp(math.floor(g + 0.5), 0, 255))
+			buffer.writeu8(out, o + 2, math.clamp(math.floor(b + 0.5), 0, 255))
+			buffer.writeu8(out, o + 3, math.clamp(math.floor(a / count + 0.5), 0, 255))
+		end
+	end
+	return finish(out, budget, owned), w, h
+end
 function Texture.noise(
 	width: number,
 	height: number,

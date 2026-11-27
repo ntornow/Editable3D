@@ -1,6 +1,7 @@
 -- Explicit Edit-context installation after a completed studio_verify.luau run.
 -- Replace all three placeholders before invocation. Archives the previous library.
 -- Retain the two newest package archives after a verified installation.
+-- The new version replaces the previous one where it is: ReplicatedStorage or ServerStorage.
 local candidateName = "__VERIFIED_ROOT__"
 local expectedVersion = "__NEW_VERSION__"
 local previousVersion = "__PREVIOUS_VERSION__"
@@ -45,7 +46,17 @@ local report = H:JSONDecode(reportText(root))
 assert(report.success and report.sourceParity and report.version == expectedVersion)
 local E = require(root)
 assert(E.Version == expectedVersion)
-local installed = assert(game.ReplicatedStorage:FindFirstChild("Editable3D"), "Previous installation missing")
+local installations = {}
+for _, service in { game.ReplicatedStorage, game.ServerStorage } do
+	local found = service:FindFirstChild("Editable3D")
+	if found then
+		table.insert(installations, found)
+	end
+end
+assert(#installations > 0, "Previous installation missing")
+assert(#installations == 1, "Editable3D is installed in both ReplicatedStorage and ServerStorage; remove one")
+local installed = installations[1]
+local home = installed.Parent
 assert(require(installed).Version == previousVersion, "Installed version changed; review before replacing it")
 local before = H.HttpEnabled
 H.HttpEnabled = true
@@ -122,7 +133,7 @@ end
 local archive = "Editable3D_Archive_" .. previousVersion:gsub("%.", "_") .. "_" .. os.time()
 assert(not game.ServerStorage:FindFirstChild(archive), "Archive name collision")
 installed.Name, installed.Parent = archive, game.ServerStorage
-root.Name, root.Parent = "Editable3D", game.ReplicatedStorage
+root.Name, root.Parent = "Editable3D", home
 local namespaceCount = 0
 for _ in namespaces do
 	namespaceCount += 1
@@ -131,7 +142,7 @@ report.installed = true
 report.installedProfile = "production"
 report.runtimeModules = #runtimeFiles
 report.developmentModules = #files
-report.installedPath = "ReplicatedStorage.Editable3D"
+report.installedPath = home.Name .. ".Editable3D"
 report.previousArchive = archive
 report.verifiedAt = os.date("!%Y-%m-%dT%H:%M:%SZ")
 report.apiFunctions = #entries

@@ -355,5 +355,96 @@ return function(E)
 			E.Deform.transform(m, frame, scale, { normals = "keep" :: any })
 		end, "Unknown normals mode")
 	end)
+	test("flecks cover the requested share of a surface, about size studs across", function()
+		local random = Random.new(31)
+		local function share(options, samples)
+			local sum = 0
+			for _ = 1, samples do
+				local p = Vector3.new(
+					random:NextNumber(-300, 300),
+					random:NextNumber(-300, 300),
+					random:NextNumber(-300, 300)
+				)
+				local v = P.flecks(p, options)
+				assert(v >= 0 and v <= 1)
+				sum += v
+			end
+			return sum / samples
+		end
+		-- sampling error is about 6% of the share at 0.02 and 16,000 samples
+		for _, coverage in { 0.02, 0.1, 0.3 } do
+			near(share({ coverage = coverage, cluster = 0 }, 16000), coverage, coverage * 0.2)
+			near(share({ coverage = coverage }, 16000), coverage, coverage * 0.25)
+		end
+		-- widths: chords along random lines through flecks average pi/4 of a disc's diameter
+		for _, size in { 0.05, 0.3 } do
+			local runs, total = 0, 0
+			for _ = 1, 150 do
+				local o = Vector3.new(
+					random:NextNumber(-300, 300),
+					random:NextNumber(-300, 300),
+					random:NextNumber(-300, 300)
+				)
+				local d = Vector3.new(random:NextNumber(-1, 1), random:NextNumber(-1, 1), random:NextNumber(-1, 1)).Unit
+				local run = 0
+				for k = 0, 1500 do
+					if P.flecks(o + d * (k * size * 0.02), { size = size, coverage = 0.05, cluster = 0 }) > 0.5 then
+						run += size * 0.02
+					elseif run > 0 then
+						runs += 1
+						total += run
+						run = 0
+					end
+				end
+			end
+			near(total / runs * 4 / math.pi, size, size * 0.2)
+		end
+	end)
+	test("flecks gather in patches unless cluster is 0, and follow their seed", function()
+		-- counts of flecked samples per stud-square cell on a plane: patches leave most cells bare
+		local function dispersion(options)
+			local counts, sum = {}, 0
+			for cx = 0, 19 do
+				for cz = 0, 19 do
+					local c = 0
+					for i = 0, 5 do
+						for j = 0, 5 do
+							local p = Vector3.new(cx + i / 6, 0.37, cz + j / 6)
+							c += P.flecks(p, options) > 0.5 and 1 or 0
+						end
+					end
+					table.insert(counts, c)
+					sum += c
+				end
+			end
+			local mean, variance = sum / #counts, 0
+			for _, c in counts do
+				variance += (c - mean) ^ 2 / #counts
+			end
+			return variance / math.max(mean, 1e-9), mean
+		end
+		local even = dispersion({ coverage = 0.05, size = 0.15, cluster = 0 })
+		local patchy = dispersion({ coverage = 0.05, size = 0.15, cluster = 4 })
+		assert(patchy > 2 * even, "patches: dispersion " .. patchy .. " vs " .. even)
+		local p = Vector3.new(1.3, -2.7, 4.1)
+		assert(P.flecks(p, { seed = 3 }) == P.flecks(p, { seed = 3 }), "deterministic")
+		local differs = false
+		for i = 1, 400 do
+			local q = Vector3.new(i * 0.031, i * 0.017, -i * 0.023)
+			if P.flecks(q, { coverage = 0.2, cluster = 0 }) ~= P.flecks(q, { coverage = 0.2, cluster = 0, seed = 5 }) then
+				differs = true
+				break
+			end
+		end
+		assert(differs, "seeds move the pattern")
+		assert(P.flecks(p, { coverage = 0 }) == 0)
+		near(P.flecks(p, { coverage = 1, cluster = 0 }), 1)
+		rejects(function()
+			P.flecks(p, { size = 0 })
+		end, "Invalid fleck options")
+		rejects(function()
+			P.flecks(p, { coverage = 0.1, clusterCoverage = 1.5 })
+		end, "Invalid fleck options")
+	end)
 	return report
 end

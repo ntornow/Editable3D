@@ -8,6 +8,36 @@ A published MeshPart stores its mesh and its SurfaceAppearance maps as uploaded 
 
 A published mesh comes back with one vertex per triangle corner: its UV and normal seams are split everywhere, and vertex ids do not survive an upload. Weld it (`Topology.weld`) before anything that walks neighbours, and recompute normals over all the parts cut from one surface together (`Normals.unify`), never per part, or chunk boundaries show. `Topology.componentLabels(mesh, {tolerance})` labels the connected pieces of such a soup without rebuilding it.
 
+## Where a part draws its mesh
+
+Measured in Studio (2026-11-26):
+
+1. A MeshPart made from an EditableMesh (`AssetService:CreateMeshPartAsync(Content.fromObject(editable))`) draws the vertices at the mesh's own coordinates relative to the part's CFrame. Nothing is re-centred. Its `Size` is still the size of the bounds, so the part's box is centred on the part's position, not on the drawn mesh. A triangle at x 10 to 12 drew 11 studs from its part.
+2. A mesh uploaded with `AssetService:CreateAssetAsync` draws the same way, both as a MeshPart (`CreateMeshPartAsync(Content.fromAssetId(id))`) and as a SpecialMesh FileMesh at Scale 1. Precise collision follows the drawn mesh.
+3. Studio's AI texture tool (the MCP `generate_texture`) works differently. It replaces each MeshPart's mesh with a re-UV'd copy re-centred on its bounds, and moves the part by the bounds' centre, so nothing moves on screen. Texturing a Model gives all its MeshParts one shared atlas: one SurfaceAppearance ColorMap, RoughnessMap and MetalnessMap id across the pieces.
+
+Editable3D centres its own meshes. `Roblox.toEditable` writes the vertices relative to their bounds centre, and `Roblox.createPart` puts the part there, so the box is the bounds and published meshes are centred. From 0.123, `Roblox.update` keeps an unrigged mesh centred on its new bounds and moves the part with it. Before, an update that moved the bounds left the drawn mesh displaced by that shift. A mesh built another way is raw: an EditableMesh filled at its own coordinates, or a mesh uploaded from one. It draws in place only when the part is at its build origin.
+
+`Roblox.placement(lo, hi, frame?, {centred?, scale?})` gives the placement for both cases. `lo` and `hi` are the mesh's bounds in the coordinates it was built in, and `frame` is where those coordinates are (default identity). Pass `centred = true` for meshes from `Roblox.toEditable` or `Roblox.publish`, and for meshes the texture tool has re-centred.
+
+| Field | Use |
+| --- | --- |
+| `meshPart = {CFrame, Size}` | A MeshPart showing the mesh: at `frame` for a raw mesh, at the bounds centre for a centred one. |
+| `part = {CFrame, Size}`, `specialMesh = {Offset, Scale}` | A Part whose box is the bounds, holding a SpecialMesh FileMesh. `Offset` is minus the centre for a raw mesh and zero for a centred one. |
+| `centre`, `size`, `boxOnBounds` | The bounds centre in built coordinates, the scaled size, and whether the MeshPart's box is the bounds. For a raw mesh it is only when the bounds are centred on the build origin. |
+
+`scale`, a number or a Vector3, scales the built coordinates about the frame's origin. For MeshParts it assumes that the engine multiplies stored coordinates by `Size / MeshSize`, which is how `Roblox.fromPart` reads parts back. The three facts above were measured at scale 1.
+
+```lua
+-- a turret built about its ring centre and uploaded raw, then re-centred by the texture tool
+local lo, hi = turretMesh:bounds()
+local ring = hull.CFrame * CFrame.new(0, deckY, ringZ)
+local p = E.Roblox.placement(lo, hi, ring, { centred = true })
+turret.CFrame, turret.Size = p.meshPart.CFrame, p.meshPart.Size
+-- and back: the build frame of a part the texture tool re-centred
+local built = turret.CFrame * CFrame.new(-p.centre)
+```
+
 ## Reshaping geometry
 
 `Roblox.reshape(parts, map?, options?)` reshapes parts as a preview and returns `{entries, publish, revert}`:
@@ -45,6 +75,13 @@ Each of these leaves meshes untouched, writes new EditableImage colour (or norma
 | `fillColor(parts, weight, options)` | Inpaints a region (`weight(position, normal)`: 0 outside, 1 inside, soft between) from its surroundings. The fill is the inverse-distance-squared mean of outside cells (`cell` 0.05) within `reach` (0.6) studs, interpolated between cell centres; region texels become `lerp(colour, fill, weight)`. Use it to remove a painted feature before new shading goes on. |
 | `bakeCavity(parts, options)` | Darkens concave creases and lightens ridges from the welded surface's curvature (`strength`, `ridge`, `scale`, `radius`, `smooth`), so folds read under lighting without ambient occlusion. Keep `radius` near the mesh's vertex spacing: a wide one blurs fine grooves away. |
 | `bakeNormalMap(parts, normal, options)` | A normal map from a world-space shading normal per texel (`normal(position, meshNormal)`, nil leaves it flat), at the colour map's size or `options.size`. A published colour map paired with an editable normal map renders white, so the preview carries an editable copy of the colour map, and `publishMaterials` uploads both. |
+
+Studio's texture tool gives all the MeshParts of a Model one shared atlas, so these passes read those parts back and process them together. Its maps are 4096 x 4096. To work on one at the 1024 x 1024 size Editable3D bakes at:
+
+1. Read its pixels with `CreateEditableImageAsync` and `ReadPixelsBuffer`.
+2. Call `Texture.downsampleRGBA8(4096, 4096, pixels, 4, true)`. Passing `true` averages colour in linear light; average roughness and metalness maps as stored.
+3. Write the result into a new 1024 EditableImage, on a fresh SurfaceAppearance that keeps the other maps.
+4. Run the passes on that image. `publishMaterials` then uploads the smaller map.
 
 All of them take the common limits (`maxSeconds`, `maxWork`, `maxBytes`, `checkpoint`, `cancelled`, `maxTriangles`; see [PRODUCTION.md](PRODUCTION.md)). Over many parts, pass a long `maxSeconds` and a yielding `checkpoint` (`function() task.wait() end`), or run them in a task, so Studio stays responsive.
 
