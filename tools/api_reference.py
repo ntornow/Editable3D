@@ -80,6 +80,8 @@ def generate(root: Path):
         '- `Subdivision.multires(mesh, levels, options)` returns `get()`, `select(level)`, and `commit(editedMesh)` methods.',
         '- `Jobs.start(operation)` returns a job with `cancel()`, `status`, `progress`, `result`, and `error`.', '',
         '- `ArcLength.prepare(curve, options)` returns `atLength(distance)`, `atFraction(fraction)` and `sample(count)` dot-call functions with immutable length bounds.', '',
+        '## Callable namespaces', '',
+        '- `FastDecimate(mesh, targetFaces, options?)`: the namespace is itself the function. It returns the decimated mesh and a map from each output vertex id to the input vertex it survives from; see [SIMPLIFICATION.md](SIMPLIFICATION.md#fast-decimation-fastdecimate).', '',
         '## Native handle ownership', '',
         '`Roblox.toEditable` returns an editable handle; destroy its `part` (if created) and `editable` when finished. `Roblox.toModel` and `toTexturedModel` return a bundle; use `Roblox.destroy(bundle)` for cleanup. Native content is ephemeral until explicitly published or reconstructed from a source checkpoint.', '',
     ])

@@ -141,6 +141,24 @@
     "KnifeNetworkTests": {
       "$path": "tests/KnifeNetworkTests.luau"
     },
+    "SDFTests": {
+      "$path": "tests/SDFTests.luau"
+    },
+    "FastDecimateTests": {
+      "$path": "tests/FastDecimateTests.luau"
+    },
+    "FacsTests": {
+      "$path": "tests/FacsTests.luau"
+    },
+    "LookTests": {
+      "$path": "tests/LookTests.luau"
+    },
+    "MemoryTests": {
+      "$path": "tests/MemoryTests.luau"
+    },
+    "MaterialsTests": {
+      "$path": "tests/MaterialsTests.luau"
+    },
     "SurfaceTrimAdaptiveTests": {
       "$path": "tests/SurfaceTrimAdaptiveTests.luau"
     },

@@ -48,6 +48,30 @@ E.Roblox.modulateColor(parts, function(position)
 end)
 ```
 
+## Tileable materials (Materials)
+
+`E.Materials` makes seamless PBR maps as Editable3D Textures, built from periodic value noise so they repeat without seams. Tile them with `UV.box(mesh, frame, {tile = studs})` and apply them with `Roblox.applyMaterial`. Colours are authored in sRGB, as picked from references, and decoded to the linear values Textures hold (`Materials.toLinear`).
+
+| Generator | Maps | Notes |
+| --- | --- | --- |
+| `Materials.wood({size, light, dark, rings, planks, seed, roughness})` | Colour, roughness, normal | Grain runs along U. `planks` adds that many plank seams across V. |
+| `Materials.felt(color?, size?)` | Colour, roughness, normal | Fine fibres, very rough. |
+| `Materials.leather(color?, size?)` | Colour, roughness, normal | Mottled colour over a pebbled height field. |
+| `Materials.parchment(size?)` | Colour, roughness | Warm paper with blotches and fibres. |
+| `Materials.brick(rows?, size?)` | Colour, roughness, normal | Running bond with `rows` courses (default 8; use an even number to tile), mortar and a per-brick tint. |
+| `Materials.weave(kind?, size?)` | Normal, roughness | `"twill"` (diagonal ribs), `"plain"` (crosshatch) or `"satin"` (smooth, with sheen). There is no colour map, so garments keep their vertex colours. |
+
+Sizes default to 256 (weave: 128). `Materials.noise(u, v, period, seed)` and `Materials.fbm(u, v, period, octaves, seed)` are the periodic noise underneath. Each octave doubles an integer lattice period, so every octave tiles. Normal maps take their height differences with wrap-around, so their border texels shade like the interior. Before 0.124, clamped differences gave them a line of different shading along every tile edge.
+
+## Flat roughness for vertex-coloured meshes (Look)
+
+A SurfaceAppearance with only a RoughnessMap keeps a mesh's vertex colours but replaces the glossy SmoothPlastic response, which reads as wet plastic on skin.
+
+- `Look.apply(part, roughness, metalness?)` replaces the part's SurfaceAppearance with one named `Look`, holding flat maps.
+- `Look.flat(value)` is that map: one 4x4 EditableImage per value (to three decimals), shared by every part.
+- `Look.zones(part, roughness, metalness?)` builds a strip with one value per zone, 4 texels each. Give each corner of zone `i` the UV `((i - 0.5) / #roughness, 0.5)`, and one SurfaceAppearance can mix glossy eyes, satin hair and soft skin on one mesh.
+- EditableImages do not save with the place. `Look.publishFlat(value, name?)` uploads a flat map as an image asset and registers it, and `Look.register(value, "rbxassetid://...")` registers one uploaded earlier. Later `Look.flat` calls then return the asset.
+
 ## Baking a part in world space
 
 `Roblox.fromPart(part)` reads a MeshPart back as an authoring mesh in world space. It also reads unpublished parts (EditableMesh content) in place. It applies the part's size scale and CFrame and maps the stored normals through the transform. Published meshes come back with one vertex per triangle corner, so their normals are not recalculated. `Deform.transform(mesh, frame, scale, { normals = "transform" })` does the same for any mesh. Read-back meshes have no shared vertices, so recalculating their normals makes them faceted. Use `Normals.unify(meshes, {tolerance, angle})` to recompute normals over all the parts cut from one surface; it returns a copy of each part's mesh, keeping its own faces and UVs, with no shading break at part boundaries. Use `UV.cylindrical(mesh, center, height, { seamAngle, normalize = true, margin })` to give a tall part cylindrical UVs that fill its own texture with the seam where it is least visible.

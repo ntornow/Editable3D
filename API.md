@@ -1,6 +1,6 @@
 # Editable3D API reference
 
-Public callable signatures for version 0.123.0. See [README.md](README.md) for coordinate, mutation, scope and algorithm contracts.
+Public callable signatures for version 0.124.0. See [README.md](README.md) for coordinate, mutation, scope and algorithm contracts.
 
 Typed boundary contracts and resource/publishing options: [PRODUCTION.md](PRODUCTION.md). Development and release workflow: [MAINTAINING.md](MAINTAINING.md).
 
@@ -271,6 +271,14 @@ Source: [src/Dynamics.luau](src/Dynamics.luau)
 - `Dynamics:collisions(options: DynamicsOptions?): { Manifold }`
 - `Dynamics:step(dt: number, options: DynamicsOptions?): StepReport`
 
+## Facs
+
+Source: [src/Facs.luau](src/Facs.luau)
+
+- `Facs.validate(poses: Poses, correctives: { Corrective }?, virtual: { [string]: boolean }?): { string }`
+- `Facs.write(editable: EditableMesh, boneIds: { [string]: number }, poses: Poses, correctives: { Corrective }?)`
+- `Facs.mirror(bones: { [string]: CFrame }): { [string]: CFrame }`
+
 ## Fields
 
 Source: [src/Fields.luau](src/Fields.luau)
@@ -406,6 +414,36 @@ Source: [src/Lighting.luau](src/Lighting.luau)
 - `Lighting:environmentRadiance(direction: Vector3): Vector3`
 - `Lighting:sample(point: Vector3, random: Random): LightSample?`
 - `Lighting:pdf(point: Vector3, direction: Vector3, hit: Hit?): number`
+
+## Look
+
+Source: [src/Look.luau](src/Look.luau)
+
+- `Look.flat(value: number): Content`
+- `Look.register(value: number, assetUri: string)`
+- `Look.apply(part: MeshPart, roughness: number, metalness: number?)`
+- `Look.publishFlat(value: number, name: string?): string`
+- `Look.zones(part: MeshPart, roughness: { number }, metalness: { number }?)`
+
+## Materials
+
+Source: [src/Materials.luau](src/Materials.luau)
+
+- `Materials.noise(u: number, v: number, period: number, seed: number): number`
+- `Materials.fbm(u: number, v: number, period: number, octaves: number, seed: number): number`
+- `Materials.wood(o: WoodOptions?): MaterialMaps`
+- `Materials.felt(color: Color3?, size: number?): MaterialMaps`
+- `Materials.leather(color: Color3?, size: number?): MaterialMaps`
+- `Materials.parchment(size: number?): MaterialMaps`
+- `Materials.brick(rows: number?, size: number?): MaterialMaps`
+- `Materials.weave(kind: string?, size: number?)`
+
+## Memory
+
+Source: [src/Memory.luau](src/Memory.luau)
+
+- `Memory.editablesUnder(root: Instance): { Object }`
+- `Memory.release(root: Instance, destroyTree: boolean?): number`
 
 ## Mesh
 
@@ -705,6 +743,26 @@ Source: [src/Roblox.luau](src/Roblox.luau)
 - `Roblox.fillColor(parts: { MeshPart }, weight: (Vector3, Vector3) -> number, options: FillColorOptions?): Modulation`
 - `Roblox.gridModel(rows: { { Vector3 | false } }, options: GridModelOptions): { Bundle }`
 
+## SDF
+
+Source: [src/SDF.luau](src/SDF.luau)
+
+- `SDF.cone(a: Vector3, b: Vector3, r1: number, r2: number, props: { [string]: any })`
+- `SDF.ellipsoid(frame: CFrame | Vector3, r: Vector3, props: { [string]: any })`
+- `SDF.box(frame: CFrame | Vector3, half: Vector3, rounding: number, props: { [string]: any })`
+- `SDF.eval(prim, p: Vector3): number`
+- `SDF.field(prims: { any }, defaultK: number): (Vector3) -> number`
+- `SDF.influences(prims: { any }, p: Vector3, defaultSoft: number, maxInfluences: number): { [string]: number }`
+- `SDF.smoothSub(d1: number, d2: number, k: number): number`
+- `SDF.smoothstep(x: number, a: number, b: number): number`
+- `SDF.gradient(field: (Vector3) -> number, p: Vector3, h: number?): Vector3`
+- `SDF.shell(base: (Vector3) -> number, thickness: (Vector3) -> number, inset: number?): (Vector3) -> number`
+- `SDF.conform(mesh: Mesh, field: (Vector3) -> number, options: { [string]: any }?): Mesh`
+- `SDF.clean(mesh: Mesh, minArea: number?): Mesh`
+- `SDF.accelerate(field: (Vector3) -> number, coarse: number, lipschitz: number?): (Vector3) -> number`
+- `SDF.lidRims(q: Vector3, R: number, upper: number, lower: number, tUpper: number, tLower: number): number`
+- `SDF.mesh(field: (Vector3) -> number, lo: Vector3, hi: Vector3, cell: number, options: { [string]: any }?)`
+
 ## Sculpt
 
 Source: [src/Sculpt.luau](src/Sculpt.luau)
@@ -973,6 +1031,10 @@ Source: [src/Unwrap.luau](src/Unwrap.luau)
 - `Jobs.start(operation)` returns a job with `cancel()`, `status`, `progress`, `result`, and `error`.
 
 - `ArcLength.prepare(curve, options)` returns `atLength(distance)`, `atFraction(fraction)` and `sample(count)` dot-call functions with immutable length bounds.
+
+## Callable namespaces
+
+- `FastDecimate(mesh, targetFaces, options?)`: the namespace is itself the function. It returns the decimated mesh and a map from each output vertex id to the input vertex it survives from; see [SIMPLIFICATION.md](SIMPLIFICATION.md#fast-decimation-fastdecimate).
 
 ## Native handle ownership
 

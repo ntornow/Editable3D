@@ -31,11 +31,11 @@
       "nativeSkipped": []
     },
     "PatternTests": {
-      "seconds": 8.3,
+      "seconds": 10.8,
       "nativeSkipped": []
     },
     "AuthoringTests": {
-      "seconds": 0.4,
+      "seconds": 3.6,
       "nativeSkipped": []
     },
     "OperationBudgetTests": {
@@ -81,7 +81,7 @@
       "nativeSkipped": []
     },
     "DynamicsTests": {
-      "seconds": 19.2,
+      "seconds": 19.4,
       "nativeSkipped": []
     },
     "ConstraintTests": {
@@ -93,7 +93,7 @@
       "nativeSkipped": []
     },
     "DeformWorkflowTests": {
-      "seconds": 0.5,
+      "seconds": 0.4,
       "nativeSkipped": [
         "Nonlinear curve deformation preserves channels groups skin and native UV topology"
       ]
@@ -105,11 +105,11 @@
       ]
     },
     "ARAPTests": {
-      "seconds": 0.4,
+      "seconds": 0.3,
       "nativeSkipped": []
     },
     "NURBSTests": {
-      "seconds": 0.1,
+      "seconds": 0,
       "nativeSkipped": [
         "NURBS tessellation retains analytic normals UVs material and native positions"
       ]
@@ -141,7 +141,7 @@
       "nativeSkipped": []
     },
     "CyclicEditTests": {
-      "seconds": 1.2,
+      "seconds": 1.3,
       "nativeSkipped": [
         "Elevated cyclic surfaces tessellate as closed native meshes"
       ]
@@ -153,13 +153,13 @@
       ]
     },
     "SurfaceConstructionTests": {
-      "seconds": 0.5,
+      "seconds": 0.6,
       "nativeSkipped": [
         "Constructed plane preserves frame dimensions UVs and native mesh positions"
       ]
     },
     "RationalCoonsTests": {
-      "seconds": 2.3,
+      "seconds": 2.2,
       "nativeSkipped": [
         "Rational Coons tessellation retains native UVs normals and valid geometry"
       ]
@@ -171,7 +171,7 @@
       ]
     },
     "SurfaceSeamTests": {
-      "seconds": 0.5,
+      "seconds": 0.3,
       "nativeSkipped": [
         "Closed pole meshes roundtrip through native EditableMesh without topology loss"
       ]
@@ -187,41 +187,41 @@
       ]
     },
     "SurfaceIntersectionTests": {
-      "seconds": 17.3,
+      "seconds": 17.2,
       "nativeSkipped": [
         "Surface intersection source geometry survives a native UV normal round trip"
       ]
     },
     "SurfaceComponentTests": {
-      "seconds": 103.8,
+      "seconds": 102.5,
       "nativeSkipped": []
     },
     "SurfaceOrderingTests": {
-      "seconds": 235.9,
+      "seconds": 233.8,
       "nativeSkipped": [
         "Ordered loop closes a native mesh boundary without a duplicate seam vertex"
       ]
     },
     "SurfaceQuotientTests": {
-      "seconds": 52.3,
+      "seconds": 51.3,
       "nativeSkipped": [
         "A quotient loop forms a native mesh boundary with retained UVs and normals"
       ]
     },
     "BoundaryIdentityTests": {
-      "seconds": 21.9,
+      "seconds": 21.4,
       "nativeSkipped": [
         "An exact-fallback periodic boundary survives native EditableMesh conversion"
       ]
     },
     "AffineContactTests": {
-      "seconds": 0.2,
+      "seconds": 0.3,
       "nativeSkipped": [
         "An exact overlap polygon round-trips through a native EditableMesh"
       ]
     },
     "PolynomialRootTests": {
-      "seconds": 3.2,
+      "seconds": 3.3,
       "nativeSkipped": []
     },
     "CurvePlaneTests": {
@@ -231,7 +231,7 @@
       ]
     },
     "AlgebraicFiberTests": {
-      "seconds": 0.2,
+      "seconds": 0.1,
       "nativeSkipped": []
     },
     "RuledPlaneTests": {
@@ -247,7 +247,7 @@
       ]
     },
     "PlanarCADTests": {
-      "seconds": 9.2,
+      "seconds": 9.1,
       "nativeSkipped": []
     },
     "TensorPlaneTests": {
@@ -263,17 +263,17 @@
       ]
     },
     "GeneralCADTests": {
-      "seconds": 21.3,
+      "seconds": 21,
       "nativeSkipped": []
     },
     "TensorPairTests": {
-      "seconds": 14.7,
+      "seconds": 14.9,
       "nativeSkipped": [
         "General contact anchors and UV coordinates round trip through EditableMesh"
       ]
     },
     "PeriodicTensorTests": {
-      "seconds": 16.8,
+      "seconds": 16.9,
       "nativeSkipped": [
         "Periodic tensor anchor UV representatives round trip through EditableMesh"
       ]
@@ -289,19 +289,19 @@
       ]
     },
     "RationalWindingTests": {
-      "seconds": 26.4,
+      "seconds": 25.8,
       "nativeSkipped": [
         "The repaired oblique boundary round-trips through a native EditableMesh"
       ]
     },
     "VertexRegularizationTests": {
-      "seconds": 9.8,
+      "seconds": 10,
       "nativeSkipped": [
         "A source-regularized boundary round-trips through native EditableMesh"
       ]
     },
     "FeatureRegularizationTests": {
-      "seconds": 8.6,
+      "seconds": 8.7,
       "nativeSkipped": [
         "A face-refined repaired boundary round-trips through native EditableMesh"
       ]
@@ -317,7 +317,7 @@
       "nativeSkipped": []
     },
     "SurfaceAdaptiveTests": {
-      "seconds": 14.5,
+      "seconds": 14.7,
       "nativeSkipped": [
         "Adaptive triangles and corner attributes survive native EditableMesh conversion"
       ]
@@ -327,27 +327,27 @@
       "nativeSkipped": []
     },
     "PlanarTests": {
-      "seconds": 1.4,
+      "seconds": 1.5,
       "nativeSkipped": []
     },
     "PlanarConstraintTests": {
-      "seconds": 0.6,
+      "seconds": 0.9,
       "nativeSkipped": []
     },
     "SurfaceTrimTests": {
-      "seconds": 0.7,
+      "seconds": 0.9,
       "nativeSkipped": [
         "Trim mesh UV holes and normals survive native EditableMesh roundtrip"
       ]
     },
     "SurfaceTrimAdaptiveTests": {
-      "seconds": 28.1,
+      "seconds": 27.5,
       "nativeSkipped": [
         "Adaptive trim meshes preserve holes normals and UVs through native EditableMesh"
       ]
     },
     "TrimRegionTests": {
-      "seconds": 50.3,
+      "seconds": 49.5,
       "nativeSkipped": [
         "Wrapped surface regions preserve native position normal and seam UV topology"
       ]
@@ -359,13 +359,13 @@
       ]
     },
     "IntersectionRepairTests": {
-      "seconds": 41.9,
+      "seconds": 41.2,
       "nativeSkipped": [
         "Repaired native EditableMesh roundtrips preserve closed geometry and corner UVs"
       ]
     },
     "BooleanArrangementTests": {
-      "seconds": 134.8,
+      "seconds": 132.5,
       "nativeSkipped": [
         "Native arrangement Boolean conversion preserves audited geometry and corner UVs"
       ]
@@ -377,25 +377,25 @@
       ]
     },
     "PlanarSimplifyTests": {
-      "seconds": 7.9,
+      "seconds": 8,
       "nativeSkipped": [
         "Planar output exports finite UVs and independent flat normals"
       ]
     },
     "UnsubdivideTests": {
-      "seconds": 14.2,
+      "seconds": 14.1,
       "nativeSkipped": [
         "Coarse cages retain UVs and finite normals through native conversion"
       ]
     },
     "GridTransitionTests": {
-      "seconds": 33.5,
+      "seconds": 33.2,
       "nativeSkipped": [
         "A transition panel preserves native position UV and normal topology"
       ]
     },
     "UVIslandTests": {
-      "seconds": 0.2,
+      "seconds": 0.1,
       "nativeSkipped": [
         "Packed box atlas survives native UV and normal conversion"
       ]
@@ -407,25 +407,25 @@
       ]
     },
     "AngleBasedTests": {
-      "seconds": 0.9,
+      "seconds": 0.7,
       "nativeSkipped": [
         "Angle atlas survives native EditableMesh UV and normal conversion"
       ]
     },
     "UVRelaxTests": {
-      "seconds": 0.9,
+      "seconds": 0.6,
       "nativeSkipped": [
         "Relaxed curved panel survives native UV and normal conversion"
       ]
     },
     "FairingTests": {
-      "seconds": 27.9,
+      "seconds": 27.5,
       "nativeSkipped": [
         "A faired patch retains its positions UVs and normals through native conversion"
       ]
     },
     "BrushTests": {
-      "seconds": 125.4,
+      "seconds": 123.8,
       "nativeSkipped": [
         "A symmetric sculpted stroke survives native position UV and normal conversion"
       ]
@@ -449,7 +449,7 @@
       ]
     },
     "ProjectionTests": {
-      "seconds": 2.8,
+      "seconds": 2.7,
       "nativeSkipped": [
         "Projected UVs and normalized skin survive native EditableMesh conversion"
       ]
@@ -463,7 +463,7 @@
       "nativeSkipped": []
     },
     "SubdivisionCreaseTests": {
-      "seconds": 0.2,
+      "seconds": 0.1,
       "nativeSkipped": []
     },
     "SubdivisionFaceVaryingTests": {
@@ -473,7 +473,7 @@
       ]
     },
     "SubdivisionLimitTests": {
-      "seconds": 3.4,
+      "seconds": 3.3,
       "nativeSkipped": [
         "Limit sampled patches retain UVs and analytic normals through native conversion"
       ]
@@ -485,7 +485,7 @@
       ]
     },
     "FixedSectorTests": {
-      "seconds": 0.2,
+      "seconds": 0.3,
       "nativeSkipped": [
         "Fixed-sector normals and UVs round-trip through native EditableMesh"
       ]
@@ -497,13 +497,13 @@
       ]
     },
     "ThreeSectorTests": {
-      "seconds": 1.3,
+      "seconds": 1.2,
       "nativeSkipped": [
         "Three-sector limit normals and corner UVs survive native EditableMesh conversion"
       ]
     },
     "ConstrainedJetTests": {
-      "seconds": 17.9,
+      "seconds": 17.5,
       "nativeSkipped": [
         "Certified higher-sector normals and UVs survive native EditableMesh conversion"
       ]
@@ -515,19 +515,19 @@
       ]
     },
     "AnnularNormalTests": {
-      "seconds": 171,
+      "seconds": 169.4,
       "nativeSkipped": [
         "Certified higher-sector directions survive native corner-normal conversion"
       ]
     },
     "SubdivisionHistoryTests": {
-      "seconds": 82.7,
+      "seconds": 81.2,
       "nativeSkipped": [
         "A normal certified from a refined history survives native normal and UV conversion"
       ]
     },
     "NormalGermTests": {
-      "seconds": 108.2,
+      "seconds": 107.2,
       "nativeSkipped": [
         "Certified singular patch normals survive native UV mesh conversion"
       ]
@@ -557,7 +557,7 @@
       ]
     },
     "MeshConstructionTests": {
-      "seconds": 0.3,
+      "seconds": 0.4,
       "nativeSkipped": [
         "Grid spin and cap cutting compose through native EditableMesh conversion",
         "Knife bent paths and tilted native roundtrip retain volume and surface area"
@@ -570,7 +570,7 @@
       ]
     },
     "BevelTests": {
-      "seconds": 3.4,
+      "seconds": 3.3,
       "nativeSkipped": [
         "Bevels compose through native EditableMesh conversion with volume and closure intact"
       ]
@@ -580,6 +580,40 @@
       "nativeSkipped": [
         "Repeated network edits and native mesh roundtrips retain closed topology"
       ]
+    },
+    "SDFTests": {
+      "seconds": 2.5,
+      "nativeSkipped": [
+        "An SDF mesh converts to a native EditableMesh"
+      ]
+    },
+    "FastDecimateTests": {
+      "seconds": 2.9,
+      "nativeSkipped": []
+    },
+    "FacsTests": {
+      "seconds": 0,
+      "nativeSkipped": [
+        "Facs.write poses every posed bone in every pose and gates correctives on base poses"
+      ]
+    },
+    "LookTests": {
+      "seconds": 0,
+      "nativeSkipped": [
+        "Look.apply replaces a part's appearance with flat roughness and optional metalness",
+        "Look.flat shares one 4x4 map per value and Look.register replaces it with an asset",
+        "Look.zones lays one roughness value per zone along a 4-texel strip"
+      ]
+    },
+    "MemoryTests": {
+      "seconds": 0,
+      "nativeSkipped": [
+        "Memory finds a tree's editables outside SurfaceAppearances and frees them"
+      ]
+    },
+    "MaterialsTests": {
+      "seconds": 0.1,
+      "nativeSkipped": []
     }
   }
 }

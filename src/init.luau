@@ -1,5 +1,5 @@
 --!strict
--- Editable3D 0.123.0: headless Luau authoring library. Require has no scene side effects.
+-- Editable3D 0.124.0: headless Luau authoring library. Require has no scene side effects.
 -- Namespaces are listed explicitly so each one keeps its type for callers. A child whose name
 -- matches an Instance member (Capabilities) must be found with FindFirstChild.
 local Types = require(script.Types)
@@ -13,7 +13,7 @@ export type PublishOptions = Types.PublishOptions
 export type PublishReport = Types.PublishReport
 export type ValidationReport = Types.ValidationReport
 local API = {
-	Version = "0.123.0",
+	Version = "0.124.0",
 	Texture = require(script.Texture),
 	Bake = require(script.Bake),
 	Mesh = require(script.Mesh),
@@ -83,6 +83,12 @@ local API = {
 	BSDF = require(script.BSDF),
 	Lighting = require(script.Lighting),
 	Integrator = require(script.Integrator),
+	SDF = require(script.SDF),
+	FastDecimate = require(script.FastDecimate),
+	Facs = require(script.Facs),
+	Look = require(script.Look),
+	Memory = require(script.Memory),
+	Materials = require(script.Materials),
 	-- `script.Capabilities` is the Instance's own sandboxing property, not this child module.
 	Capabilities = require(script:FindFirstChild("Capabilities")),
 }

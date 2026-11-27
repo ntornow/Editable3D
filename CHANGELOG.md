@@ -1,5 +1,42 @@
 # Editable3D changes
 
+## 0.124.0
+
+Six modules written in Studio, which existed in no repository version, are now part of the library. They are registered after `Integrator`, in the order the Studio install had them. Nothing else in that install differed from 0.122.1. The ported sources match the Studio copies once types are erased (`tools/type_erased_diff.py`), apart from two changes:
+
+- formatting and type annotations the gates require;
+- one fix, in Materials.
+
+- **`SDF`**: signed-distance modelling ([SIGNED_DISTANCE.md](SIGNED_DISTANCE.md)).
+  - Round cones, ellipsoids and rounded boxes that each name an owner bone.
+  - Smooth unions (`SDF.field`), smooth subtraction and shells.
+  - Softmax skin influences per bone.
+  - A lazily cached coarse lattice that skips the field far from the surface.
+  - Newton projection onto the zero set (`SDF.conform`) and cleanup (`SDF.clean`).
+  - `SDF.mesh`, which meshes, decimates and projects a field in one call.
+  - Eyelid rim tubes (`SDF.lidRims`).
+- **`FastDecimate(mesh, targetFaces, options?)`**: positions-only quadric edge collapse ([SIMPLIFICATION.md](SIMPLIFICATION.md#fast-decimation-fastdecimate)).
+  - Link-condition manifold checks, per-collapse flip rejection and pinned open borders.
+  - Returns the mesh and a map from each output vertex to the input vertex it survives from.
+- **`Facs`**: FACS poses and correctives in the form an upload keeps ([MOTION.md](MOTION.md#facs-poses-facs)). `validate`, `write` (names every posed bone) and `mirror`.
+- **`Look`**: flat and zoned roughness SurfaceAppearances for vertex-coloured meshes, shared flat maps, and their publishing and registration ([PATTERNS.md](PATTERNS.md#flat-roughness-for-vertex-coloured-meshes-look)).
+- **`Memory`**: `editablesUnder(root)` and `release(root, destroyTree?)` find and free the editables a tree displays. SurfaceAppearance maps are left out ([PUBLISHED_PARTS.md](PUBLISHED_PARTS.md#memory-release-and-sweep)).
+- **`Materials`**: tileable procedural PBR maps: wood, felt, leather, parchment, brick and woven cloth ([PATTERNS.md](PATTERNS.md#tileable-materials-materials)).
+- **Materials normal maps tile (fix).** They were built with `Texture.normalFromHeight`, which clamps its differences at the image border, so every tile edge had a line of different relief. Twill's border columns and rows tilted 33% more than its interior, and are within 2% of it now that the differences wrap. Colour and roughness maps, and every interior normal, are bit-identical to before.
+- Typing: all six are `--!strict` and listed in `STRICT_MODULES`.
+  - `SDF` and `FastDecimate` gained annotations: parameter and option types, `local options = options or {}` declarations, and two casts.
+  - `Facs` gained a cast on `correctives or {}` and an `err: any`; `Materials` gained a typed lattice helper and puts `--!strict` before `--!native`.
+  - StyLua formatted all six.
+- Tests: six suites, 22 tests.
+  - Analytic distances, smooth blends, the near-surface field against the full smooth union, influences, shells, acceleration, conform and clean, and a closed `SDF.mesh` on its zero set.
+  - Decimation keeping topology, borders, corners and outward faces.
+  - FACS validation and mirroring; periodic noise, decoded colours and wrapped normal maps.
+  - Native (Studio gate only): an SDF mesh converted to an EditableMesh, `Facs.write` on a virtual-bone skeleton, `Look.flat`/`apply`/`zones`, and `Memory` finding and freeing a tree's editables.
+- Known limits, unchanged:
+  - Far from a body's surface, `SDF.field` values can exceed the full smooth union, because its bounding-sphere skip assumes a lower bound the ellipsoid estimate does not give. Near the surface they match it.
+  - `Remesh.fromField` can leave small holes where the surface passes within about 1e-7 of a lattice sample (a unit sphere at cell 0.1), and `SDF.mesh` inherits them.
+  - `FastDecimate` can leave a sliver folded against its neighbours on noisy input.
+
 ## 0.123.0
 
 - **`Convex.hull` builds closed hulls from authoring point sets (fix).** Which faces a new point sees is now decided by exact orientation signs (`Predicates.orient3D`), and distances are double precision about the bounds centre (Vector3 math is single precision). Before:

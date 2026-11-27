@@ -31,6 +31,10 @@ return table.freeze({
 	reference = "Perspective projection, camera-ray inversion, landmark camera fitting, silhouette overlap",
 	render = "CPU diffuse/shadow preview; diffuse/ideal-metal/dielectric and GGX path tracers; area/environment importance sampling, MIS, HDR",
 	roblox = "EditableMesh/image adapters, part and SpecialMesh placement of raw and re-centred meshes, material slots, mesh partitioning, native bones, PBR maps, explicit CreateAssetAsync publishing",
+	signedDistance = "Signed-distance round cones, ellipsoids and rounded boxes that name an owner bone; bounded smooth unions, smooth subtraction, shells, softmax skin influences, Newton projection onto a zero set, lazily cached coarse acceleration, and field-to-mesh with fast quadric decimation",
+	fastDecimation = "Positions-only quadric edge collapse with link-condition manifold checks, per-collapse flip rejection, pinned open boundaries and source-vertex maps",
+	facs = "Validation of FACS poses and correctives against the rules uploads keep, Left/Right pose mirroring, and EditableMesh pose writing that names every posed bone",
+	materials = "Tileable periodic value-noise PBR maps (wood, felt, leather, parchment, brick, woven cloth) with wrapped normal maps; flat and zoned roughness SurfaceAppearances for vertex-coloured meshes; editable memory release under an instance tree",
 	persistence = "JSON source snapshots, OBJ, glTF/GLB geometry/hierarchy/material/image/skin/morph/animation interchange, package source XML; no downloaded model dependency",
 	limitations = {
 		"Not drop-in bpy/bmesh compatibility and not complete Blender feature parity.",

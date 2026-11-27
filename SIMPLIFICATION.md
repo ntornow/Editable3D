@@ -138,6 +138,17 @@ Local mode preserves the existing allocation/work limits and input-validation re
 Twenty-two additional cases cover all sixteen frontier patterns, analytic curved errors, pins/features and typed data, selection limits, holes/periodic grids, scales/transforms/sparse IDs, source snapshots, revalidation after rejection, rollback and native conversion. There are 240 independent Fraction/400-digit reference configurations with 7,680 triangle-pair decisions, including 3,251 positive-area pairs and 236 boundary-triangle adjacency pairs. A separate numerical check sampled 28,800 points in both surface directions. `TransitionPanel` demonstrates curved local coarsening with a conforming UV boundary.
 
 
+## Fast decimation (FastDecimate)
+
+`FastDecimate(mesh, targetFaces, options?)` is a quick quadric edge-collapse decimator (Garland and Heckbert) for level-of-detail meshes and field meshes; `SDF.mesh` uses it. The namespace is itself the function. It returns `(mesh, source)`: a new mesh with `targetFaces` triangles, or as close as the constraints allow, and a map from each output vertex id to the input vertex it survives from. The input's faces are triangulated first.
+
+- Each collapse keeps the surface manifold. The edge's endpoints must share exactly the two vertices opposite it (one, on a border edge).
+- A collapse is rejected when any surrounding triangle would turn by more than about 78 degrees or lose its area. The check applies to each collapse alone, so on noisy input a sliver can still end up folded against its neighbours.
+- The collapse point minimises the summed quadric. When that solve is singular, or lands more than two edge lengths from the edge, the best of the midpoint and the two ends is used instead.
+- Open borders are held by penalty planes along each border edge (`boundaryWeight`, default 1000). When a border vertex collapses with an interior one, the result keeps the border position, so sheets keep their outline and corners.
+- `maxError` stops collapsing once the cheapest collapse costs more (default: no limit).
+- Positions only. Output corners carry recalculated smooth normals; UVs, colours, weights, groups and materials are not carried. When data, pins, symmetry or a deviation bound matter, use `Simplify.decimate` below.
+
 ## Controlled triangle decimation
 
 ```luau

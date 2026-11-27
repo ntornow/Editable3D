@@ -49,6 +49,23 @@ The older `Rig.blendShapes` API remains available. The new `Morph` records provi
 
 `Stroke.sculpt(mesh,path,{radius=1,height=.2,profile="fold",mask=...,direction=...})` displaces a copy and returns `(mesh,report)`. Direction may be a Vector3 or callback `(position,id)`; omitted directions use area-weighted mesh vertex normals. `mask` uses stable vertex IDs with scalar weights in `[0,1]`. The report records affected vertices and maximum displacement. Smooth curves should first be sampled densely from `Curves.catmullRom`/Bezier or another source; the distance geometry is a polyline, not an exact spline. It does not add topology automatically.
 
+## FACS poses (Facs)
+
+`Facs` writes FACS poses and correctives onto an EditableMesh in the form the engine keeps through `AssetService:CreateAssetAsync`. Poses are tables of action unit name to bone name to local CFrame. These rules were verified in Studio:
+
+- Poses accept only virtual bones.
+- The engine stores an action-unit-by-bone table, so every pose and corrective must name every posed bone. Otherwise the upload fails with "unordered_map::at: key not found" and the mesh does not render.
+- Identity CFrames are dropped, so an unmoved bone gets `Facs.FILLER`, a 1e-5 offset.
+- A corrective is dropped unless every action unit in it has a base pose.
+- Left/Right symmetric pairs cannot form a corrective.
+- `FaceControls` expects `Head` to be the root of the head mesh's skeleton, with a real `DynamicHead` bone under it and the virtual face bones under that.
+
+| Function | Result |
+| --- | --- |
+| `Facs.validate(poses, correctives?, virtual?)` | A list of problems, without touching a mesh: unknown action units, non-virtual bones (when `virtual`, a set of bone names, is given), correctives lacking a base pose and correctives pairing a Left unit with its Right twin. |
+| `Facs.write(editable, boneIds, poses, correctives?)` | Writes every pose over the union of posed bones, filling unmentioned bones with `Facs.FILLER`. Then writes each corrective whose units all have base poses. Returns `(poseCount, correctiveCount, posedBoneCount, rejected)`; `rejected` lists `"Unit+Unit: reason"`. `boneIds` maps bone names to EditableMesh bone ids. |
+| `Facs.mirror(bones)` | A Left pose as its Right twin (and back): names swap the `Left`/`Right` prefix, positions negate X and rotations negate their Y and Z Euler angles. |
+
 ## Verification
 
 `MotionTests` checks quaternion transforms against CFrames, angular integration, nearest-curve analytic distances, field support and endpoint fades, masked sculpt immutability, morph deltas/corner attributes and barycentric transfer, cubic time derivatives, layer semantics and malformed input. `GLTFMotionTests` tests independent binary fixtures and evaluated geometry in addition to round trips. These checks do not prove arbitrary-input robustness or full Blender parity.

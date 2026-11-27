@@ -111,6 +111,12 @@ return function(API, options)
 			"NormalTests",
 			"BevelTests",
 			"KnifeNetworkTests",
+			"SDFTests",
+			"FastDecimateTests",
+			"FacsTests",
+			"LookTests",
+			"MemoryTests",
+			"MaterialsTests",
 		}
 	do
 		if checkpoint then
