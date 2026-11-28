@@ -13,6 +13,7 @@ return function(API, options)
 			"GuardedImageTests",
 			"PublishTests",
 			"NativeContentTests",
+			"EditableOpeningsTests",
 			"NativePublishTests",
 			"GeometryTests",
 			"GLTFTests",

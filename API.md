@@ -1,6 +1,6 @@
 # Editable3D API reference
 
-Public callable signatures for version 0.124.0. See [README.md](README.md) for coordinate, mutation, scope and algorithm contracts.
+Public callable signatures for version 0.125.0. See [README.md](README.md) for coordinate, mutation, scope and algorithm contracts.
 
 Typed boundary contracts and resource/publishing options: [PRODUCTION.md](PRODUCTION.md). Development and release workflow: [MAINTAINING.md](MAINTAINING.md).
 
@@ -709,6 +709,7 @@ Source: [src/Roblox.luau](src/Roblox.luau)
 - `Roblox.partition(mesh: Mesh, triangleLimit: number?): { Chunk }`
 - `Roblox.toEditable(mesh: Mesh, options: EditableOptions?): Handle`
 - `Roblox.createPart(handle: Handle, options: PartOptions?): MeshPart`
+- `Roblox.punchOpenings(editable: EditableMesh, walls: { OpeningWall }, options: PunchOptions?): PunchReport`
 - `Roblox.placement(lo: Vector3, hi: Vector3, frame: CFrame?, options: PlacementOptions?): Placement`
 - `Roblox.createBones(handle: Handle): { [any]: Bone }`
 - `Roblox.applyPose(handle: Handle, pose: { [any]: CFrame }): Handle`

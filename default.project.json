@@ -483,6 +483,9 @@
     "NativeContentTests": {
       "$path": "tests/NativeContentTests.luau"
     },
+    "EditableOpeningsTests": {
+      "$path": "tests/EditableOpeningsTests.luau"
+    },
     "PublishTests": {
       "$path": "tests/PublishTests.luau"
     },

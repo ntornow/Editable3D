@@ -26,7 +26,7 @@ ANALYZED = ['src', 'tests', 'examples', 'tools/studio_install.luau', 'tools/stud
 STRICT_MODULES = (
     'ARAP', 'Adaptive', 'Animation', 'ArcLength', 'Attributes', 'BSDF', 'Bake', 'Bezier',
     'Boolean', 'Camera', 'Capabilities', 'Conformal', 'Connectivity', 'Constraints', 'Convex',
-    'Facs', 'FastDecimate', 'Look', 'Materials', 'Memory', 'SDF',
+    'EditableOpenings', 'Facs', 'FastDecimate', 'Look', 'Materials', 'Memory', 'SDF',
     'Curves', 'Cyclic', 'Deform', 'Dynamics', 'Fields', 'Fluid', 'GLTF', 'Geometry', 'Graph',
     'History', 'IO', 'Integrator', 'Intersections', 'Jobs', 'Laplacian', 'Lighting', 'Mesh',
     'MeshEdit', 'MeshRepair', 'Modifiers', 'Morph', 'NURBS', 'Normals', 'OperationBudget',

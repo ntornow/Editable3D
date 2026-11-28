@@ -4,6 +4,7 @@ local Texture = require(script.Parent.Texture)
 local U = require(script.Parent.Util)
 local A = require(script.Parent.AttributeCore)
 local Types = require(script.Parent.Types)
+local EditableOpenings = require(script.Parent.EditableOpenings)
 type Mesh = Mesh.Mesh
 type Corner = Types.Corner
 type Texture = Types.Texture
@@ -389,6 +390,18 @@ export type Placement = {
 	specialMesh: { Offset: Vector3, Scale: Vector3 },
 	boxOnBounds: boolean,
 }
+-- Rectangular openings (windows, doors, slits) punched through the wall faces
+-- of a native EditableMesh in place, keeping its own UVs, normals and colours
+-- (PUBLISHED_PARTS.md, "Cutting openings in a native mesh"). The mesh must not
+-- be fixed-size.
+export type OpeningWall = EditableOpenings.Wall
+export type Opening = EditableOpenings.Opening
+export type PunchOptions = EditableOpenings.PunchOptions
+export type PunchReport = EditableOpenings.PunchReport
+function R.punchOpenings(editable: EditableMesh, walls: { OpeningWall }, options: PunchOptions?): PunchReport
+	return EditableOpenings.punch(editable, walls, options)
+end
+
 function R.placement(lo: Vector3, hi: Vector3, frame: CFrame?, options: PlacementOptions?): Placement
 	local options: PlacementOptions = options or {}
 	assert(

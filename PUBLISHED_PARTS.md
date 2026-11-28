@@ -63,6 +63,41 @@ Point maps for `map` and `edit` (section scaling, cylindrical remaps, per-piece 
 
 Moving a part rigidly needs no reshape: set `part.CFrame` (store the previous one, for example in an attribute).
 
+## Cutting openings in a native mesh
+
+`Roblox.punchOpenings(editable, walls, options?)` cuts rectangular openings (windows, doors, firing slits) through the wall faces of a native `EditableMesh`, in place. It is meant for meshes you did not build here, such as generated buildings, so it never validates, welds or re-normals the mesh. Open and non-manifold meshes are cut as they are.
+
+A face that crosses an opening is clipped, not dropped. Its parts outside the openings are rebuilt as new triangles, and their positions, UVs, normals and colours (with alpha) are interpolated from the face's own corners. Authored normals and texture seams survive, and a wall made of a few large triangles still gets a clean rectangular hole. The new corners are not shared with neighbouring faces; their positions coincide.
+
+Each wall is `{origin, normal, up?, openings, front?, behind?, facing?}`, in the mesh's own coordinates:
+
+| Field | Meaning |
+| --- | --- |
+| `origin`, `normal` | A point on the wall's plane, and the direction out of the wall. |
+| `up` | The wall's v axis before it is made perpendicular to the normal (default +Y). u is `v:Cross(normal)`, so on a wall facing -Z, u runs toward -X. |
+| `openings` | Rectangles `{lo = Vector2, hi = Vector2}` in (u, v), measured from `origin`. |
+| `front`, `behind` | The depth band: a face belongs to the first wall whose band holds all three of its corners, from `front` (default 0.9) in front of the plane to `behind` (default `front`) behind it. Frames and sills that stand proud of the wall stay. |
+| `facing` | When true, only faces turned along the normal (abs(n . normal) > 0.5) are cut. Use it for modelled pockets, slits with a closed back: the back and the wall's inner face go, and the pocket's floor, ceiling and sides stay and line the opening. A symmetric band without it also eats those, and anything else steep in the band. |
+
+`options.minArea` (default 1e-6, in squared mesh units) drops slivers. The report gives `faces` (looked at), `clipped`, `added`, and the ids in `removed` and `created`. Faces that are not triangles, and faces seen edge-on from the wall, are left alone.
+
+In-experience `EditableMesh`es are fixed-size and refuse `RemoveFace`. Cut in Studio's Edit mode on `AssetService:CreateEditableMeshAsync(content, {FixedSize = false})`, publish the result with `CreateAssetAsync`, then apply it with `MeshPart:ApplyMesh`. Note that `ApplyMesh` also copies the source part's `TextureID`, which is empty for a fresh part, so set the texture again afterwards.
+
+```lua
+local em = AssetService:CreateEditableMeshAsync(Content.fromUri(part.MeshID), { FixedSize = false })
+E.Roblox.punchOpenings(em, {
+	{ origin = Vector3.new(0, 0, -4.1), normal = -Vector3.zAxis, openings = {
+		{ lo = Vector2.new(-0.6, -1.2), hi = Vector2.new(0.6, 1.4) }, -- a door
+	} },
+	-- a bunker's slit: a pocket with a closed back, 1.5 deep in a 3-stud wall
+	{ origin = Vector3.new(0, 0.8, 6.2), normal = Vector3.zAxis, behind = 3.6, facing = true, openings = {
+		{ lo = Vector2.new(-1.9, -0.25), hi = Vector2.new(1.9, 0.25) },
+	} },
+})
+```
+
+`EditableOpenings.outsideRectangle(polygon, lo, hi, minArea?)` is the 2D step on its own: the parts of a convex polygon (`{Vector2}`) outside a rectangle, as up to four convex pieces in the polygon's winding.
+
 ## Re-texturing
 
 Each of these leaves meshes untouched, writes new EditableImage colour (or normal) maps for the parts, shows them on new SurfaceAppearances, and returns a handle with `images` and `revert()`. Parts that share a colour map are read back, joined and processed together in that map's UV space. Publish the result with `Roblox.publishMaterials(parts, metadata, options)`, which uploads only the editable maps of the parts and keeps their meshes.

@@ -1,5 +1,19 @@
 # Editable3D changes
 
+## 0.125.0
+
+- **`Roblox.punchOpenings(editable, walls, options?)`**: rectangular openings (windows, doors, firing slits) cut through the wall faces of a native `EditableMesh`, in place ([PUBLISHED_PARTS.md](PUBLISHED_PARTS.md#cutting-openings-in-a-native-mesh)).
+  - Faces that cross an opening are clipped, not dropped. The new triangles interpolate the face's own positions, UVs, normals and colours, so generated meshes keep their authored normals and texture seams.
+  - The mesh is never validated, welded or re-normalled, so open and non-manifold meshes are cut as they are.
+  - Each wall has a depth band, `front` and `behind`. With `facing`, only faces turned along the wall are cut, which opens a modelled pocket's closed back and keeps its floor, ceiling and sides.
+  - It comes from a game project's script that cut windows and doors through generated houses and a bunker's slits.
+- **`EditableOpenings.outsideRectangle(polygon, lo, hi, minArea?)`**: the parts of a convex polygon outside a rectangle, as up to four convex pieces in its winding.
+- Typing: `EditableOpenings` is `--!strict` and listed in `STRICT_MODULES`.
+- Tests: `EditableOpeningsTests`, 7 headless tests on a stand-in `EditableMesh`.
+  - Area kept over 200 random triangles and rectangles, with winding.
+  - A hole with interpolated UVs, normals and colours, the hole left empty, and a wall outside the band untouched.
+  - The (u, v) frame, the facing filter, edge-on faces, and bad walls rejected.
+
 ## 0.124.0
 
 Six modules written in Studio, which existed in no repository version, are now part of the library. They are registered after `Integrator`, in the order the Studio install had them. Nothing else in that install differed from 0.122.1. The ported sources match the Studio copies once types are erased (`tools/type_erased_diff.py`), apart from two changes:
